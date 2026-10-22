@@ -1,12 +1,54 @@
 # html.gadget – Hinweise für Claude
 
 ReAction-/BOOPSI-Klasse (HTML 4) für AmigaOS 3.2, cross-kompiliert mit bebbos amiga-gcc.
-Aufbau, Features und Build sind in `README.de.md` beschrieben.
+Features und Build für Anwender stehen in `README.de.md`, der Aufbau unten.
 
 Gemeinsame Regeln aller Amiga-Projekte (Zeichensatz, Bauen, Testen, Versionen, Aminet-Paket,
 Icons) kommen aus dem Submodule `amiga-devkit`:
 
 @amiga-devkit/docs/Amiga-Regeln.md
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `src/html_parse.c` | toleranter Tokenizer und Baumaufbau (implizite End-Tags wie in HTML-4-Browsern), Entities, UTF-8 |
+| `src/html_layout.c` | Block-/Zeilenlayout, Listen, Tabellen, umflossene Bilder → Liste positionierter Zeichenelemente |
+| `src/html_select.c` | Textmarkierung: Mausposition → Zeichen, Bereich, Text-Extraktion |
+| `src/html_check.c`, `src/html_argb.c` | Checkboxen/Radio-Buttons; ARGB-Bildskalierung (beide Klassen) |
+| `src/html_class.c` | BOOPSI-Dispatcher von html.gadget: Bitmap-Schriften, Pens, Bilder, Offscreen-Rendering, Links |
+| `src/htmlttf_class.c` | BOOPSI-Dispatcher von htmlttf.gadget: Fonts laden, Bilder als ARGB, Ausgabe |
+| `src/htmlttf_render.c` | plattformunabhängiger FreeType-Renderer: Glyph-Cache, Compositing |
+| `src/html_clip.c` | IFF FTXT in die Zwischenablage (clipboard.device) |
+| `src/html_print.c`, `src/html_afm.c` | plattformunabhängige Druck-Engine: Layout mit PostScript-Schriftmaßen, Seitenumbruch, PostScript und PDF |
+| `src/html_export.c` | `HTMLM_Export` für beide Klassen: Tags, DOS-Ausgabe, Bilder mit Originalpixeln |
+| `src/htmlttf_print.c` | plattformunabhängiger Bitmap-Druck von htmlttf.gadget (Seiten in Streifen) |
+| `src/html_lib.c` | Library-Rahmen (RomTag, Init/Open/Close/Expunge, `*_GetClass`) für beide Klassen |
+| `ttf/` | FreeType-Konfiguration, C-Bibliotheks-Ersatz, Systemanbindung ohne Datei-I/O |
+| `include/gadgets/*.h` | öffentliche Header, zugleich Referenz der Attribute und Methoden |
+| `sfd/` | Schnittstellenbeschreibung; `include/proto`, `inline`, `clib`, `fd` sind daraus mit `sfdc` erzeugt |
+| `demo/`, `test/` | HTMLDemo und Beispielseiten; Host-Tests und Vorschauprogramme |
+| `tools/mkdist.py`, `package/` | Aminet-Paket |
+
+## Technical notes
+
+`TECHNICAL.md` (englisch) hält, was mehrere Module betrifft; es wird nicht mit `@` geladen.
+Vor Änderungen den passenden Abschnitt lesen:
+
+- Parser/Layout-Schnittstelle (`html_core.h`, `struct HEnv`), Schriftgrößenstufen oder
+  Aufteilung zwischen den Klassen: „Core and classes“;
+- Methoden, die Intuition auf input.device aufruft, `StackSwap()`, Semaphor, Laden von Dateien,
+  Fonts oder Bildern, lange Methoden (`HTMLM_Export`, `HTMLM_PrintBegin`): „Contexts, stack and
+  locking“;
+- Laden, Skalieren oder Remappen von Bildern, Palettenscreens, Pens: „Pictures and screens“;
+- `ttf/`, Fontsuche oder Glyphen von htmlttf.gadget: „FreeType (htmlttf.gadget)“;
+- `html_print.c`, `html_export.c`, `htmlttf_print.c`, Bitmap-Druck: „Printing“.
+
+Dokumentation gehört dorthin, wo sie gelesen wird (`amiga-devkit/docs/Dokumentation.md`, „Wohin
+welches Wissen gehört“): Für Anwender Sichtbares knapp in `README.md` und `README.de.md`
+(Stichpunkt), Attribute und Methoden in den öffentlichen Headern unter `include/gadgets/` (und
+in `doc/*.doc`), was nur ein Modul betrifft in dessen Kopfkommentar oder an der Funktion, was
+mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in die READMEs.
 
 ## Zeichenkodierung: ISO-8859-1
 
@@ -16,7 +58,10 @@ Icons) kommen aus dem Submodule `amiga-devkit`:
 
 ## Bauen und Testen
 
-- `make`: Cross-Build (`/opt/amiga`, FreeType unter `~/AmiLib/freetype-2.3.8`), läuft lokal.
+- `make`: Cross-Build (`/opt/amiga`, FreeType unter `~/AmiLib/freetype-2.3.8`, sonst
+  `make FT=...`), läuft lokal. `make CPU=-m68020` baut alles für 68020.
+- `make preview`: rendert `demo/example.html` auf dem Host mit dem FreeType-Renderer nach
+  `preview.ppm`. `make icons`: Beispiel-Icons aller Stile nach `icons/` und `icons/preview.png`.
 - `make` baut `htmlttf.gadget` zusätzlich für 68020–68060 nach `bin/68020/` (eigene Objekte
   in `build/68020/`, `-m68020-60 -mtune=68060`, siehe Amiga-Regeln).
 - `make check`: Parser und Layout auf dem Host (ASan/UBSan). Die vollständige Ausgabe von
@@ -54,7 +99,8 @@ Icons) kommen aus dem Submodule `amiga-devkit`:
   Bilder verwenden (`boing.gif`, `kachel.gif`, `papier.gif`, `streifen.gif`,
   `farben.iff`), müssen von `demo/example.html` aus verlinkt sein und in `DEMOFILES` im
   `Makefile` stehen. `tools/mkdist.py` übernimmt `demo/*.html` automatisch.
-- Tags/Attribute neuer Features ggf. auch in `doc/*.doc` dokumentieren.
+- Tags/Attribute neuer Features im öffentlichen Header (`include/gadgets/*.h`) und in
+  `doc/*.doc` dokumentieren, in den READMEs nur einen Stichpunkt.
 - Versionsgeschichte in `package/html_gadget.readme` unter der Version aus
   `src/html_private.h`.
 

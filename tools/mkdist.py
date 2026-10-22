@@ -60,7 +60,7 @@ def main():
     copytree(b('demo'), os.path.join(src, 'demo'), ignore=('fonts',))
     for f in glob.glob(b('test', '*.c')):
         copy(f, os.path.join(src, 'test', os.path.basename(f)))
-    for f in ('Makefile', 'README.md', 'README.de.md', 'LICENSE', 'screenshot-amiga.png'):
+    for f in ('Makefile', 'README.md', 'README.de.md', 'TECHNICAL.md', 'LICENSE', 'screenshot-amiga.png'):
         copy(b(f), os.path.join(src, f))
     copy(b('icons', 'preview.png'), os.path.join(src, 'icons', 'preview.png'))
     copy_devkit(os.path.join(src, 'amiga-devkit'))

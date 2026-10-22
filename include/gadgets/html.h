@@ -14,6 +14,30 @@
 **
 **  Public class name: "html.gadget"   (superclass: gadgetclass)
 **  Library:           SYS:Classes/Gadgets/html.gadget
+**
+**  Stack: parsing, layout, the FreeType output of htmlttf.gadget and
+**  HTMLM_Export run on the gadget's own 64 KB stack (Intuition may call
+**  the gadget on the input.device task). Setting HTML_File or HTML_Text
+**  loads the pictures (datatypes.library) and opens fonts (diskfont.library)
+**  on the stack of the calling application, and window.class and
+**  layout.gadget need stack as well: give the application at least 16 KB,
+**  better 32 KB. Too little stack typically crashes while a document or
+**  its pictures are loaded (software error 80000003/80000004). From the
+**  Workbench a program gets the stack of its icon (without an icon of its
+**  own only 4 KB), in the Shell the Stack command sets it. With libnix
+**  (bebbo's amiga-gcc, -noixemul) the program can secure it however it
+**  is started; the startup code swaps to a stack of this size if the
+**  current one is smaller (link with -Wl,-u,___stkinit; HTMLDemo does so):
+**
+**      unsigned long __stack = 32768;
+**
+**  SAS/C honours "long __stack = 32768;" as well; with any compiler the
+**  GUI code can be called through exec.library/StackSwap(), as the
+**  gadget does itself.
+**
+**  Scrollers are connected with ICA, see demo/htmldemo.c:
+**    HTML_Top -> SCROLLER_Top, HTML_Total -> SCROLLER_Total,
+**    HTML_Visible -> SCROLLER_Visible; SCROLLER_Top -> HTML_Top.
 */
 
 #ifndef UTILITY_TAGITEM_H
@@ -57,10 +81,18 @@
 /* Scroll to the named anchor (<a name="..."> or id="...").          (S)    */
 #define HTML_Anchor         (HTML_Dummy + 11)    /* STRPTR */
 
-/* Proportional base font. Default: font of the default public screen. (I) */
+/* Proportional base font. Default: font of the default public screen.
+ * The HTML sizes 1-7 (headings, <font size>, <big>/<small>) are 8/10/12/
+ * 14/18/24/36 twelfths of its size, rounded to the nearest size that
+ * exists as bitmap font (AvailFonts(), opened with FPF_DESIGNED), so no
+ * scaled bitmap font is used: Helvetica 13 gives 9, 11, 13, 15, 18, 24,
+ * 24, h1-h6 = 24, 18, 15, 13, 11, 9. Outline fonts (.otag) are used in
+ * the exact size. html.gadget only (htmlttf.gadget: HTMLTTF_Size).   (I) */
 #define HTML_Font           (HTML_Dummy + 12)    /* struct TextAttr * */
 
-/* Fixed width font for <pre>, <tt>, <code>... Default: system font.  (I)  */
+/* Fixed width font for <pre>, <tt>, <code>... Default: courier.font in
+ * the size nearest to the base font (if there is one at most 2 pixels
+ * bigger), otherwise the system default font. html.gadget only.   (I)  */
 #define HTML_FixedFont      (HTML_Dummy + 13)    /* struct TextAttr * */
 
 /* TRUE: documents without explicit colors use the screen's
@@ -85,8 +117,13 @@
 
 /* Load <img> pictures through datatypes.library (remapped for the
  * gadget's screen; before the window is open the default public screen
- * is used). width/height scale the picture (PDTM_SCALE or BitMapScale()).
- * Takes effect for the next document. Default TRUE.                 (ISG) */
+ * is used). If the gadget ends up on another screen, the pictures show
+ * as empty frames until the document is set again. width/height scale
+ * the picture (only one given: the aspect ratio is kept). On palette
+ * screens html.gadget keeps the original pixels (4 bytes per pixel while
+ * the document is loaded) and scales them in full colour, without
+ * dithering. Pictures that cannot be loaded are frames with their alt
+ * text. Takes effect for the next document. Default TRUE.           (ISG) */
 #define HTML_LoadImages     (HTML_Dummy + 21)    /* BOOL */
 
 /* Pictures of the current document: number of <img> with a local src,
@@ -99,8 +136,10 @@
 /* Text selection: the user selects text by dragging with the left mouse
  * button (a double click selects a word). No GADGETUP is sent for that.   */
 
-/* Copies the selection to clipboard unit 0 (IFF FTXT). Only with
- * OM_SET/SetGadgetAttrs() from the application's process.         (S)    */
+/* Copies the selection to clipboard unit 0 (IFF FTXT), typically from
+ * the menu item Copy (Amiga-C):
+ *   SetGadgetAttrs(html, win, NULL, HTML_Copy, TRUE, TAG_DONE);
+ * Only with OM_SET/SetGadgetAttrs() from the application's process. (S) */
 #define HTML_Copy           (HTML_Dummy + 25)    /* BOOL */
 
 /* Selects the whole document / removes the selection.             (S)    */
@@ -110,7 +149,9 @@
 /* Is some text selected?                                          (G)    */
 #define HTML_HasSelection   (HTML_Dummy + 28)    /* BOOL */
 
-/* The selected text (Latin-1, lines separated by LF) or NULL. The string
+/* The selected text (Latin-1, lines separated by LF) or NULL. Lines
+ * wrapped automatically are joined again with a blank, table columns
+ * are separated by TAB, blocks by an empty line. The string
  * belongs to the gadget and is valid until the next get of this
  * attribute or until the gadget is disposed.                      (G)    */
 #define HTML_SelectedText   (HTML_Dummy + 29)    /* STRPTR */

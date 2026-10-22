@@ -6,6 +6,17 @@
  * recursive and may be called on intuition's (small) input.device stack,
  * therefore it always runs on a private stack via StackSwap().
  *
+ * Fonts: the HTML sizes 1-7 are computed from the base font
+ * (level_size()) and rounded to a size the bitmap font family really has
+ * (scan_sizes(), snap_size()), so no scaled bitmap font appears; outline
+ * fonts get the exact size. Without HTML_FixedFont courier.font in a
+ * matching size is preferred over the often small system font.
+ *
+ * Pictures (load_image()): on RTG screens remapped by the datatype and
+ * scaled with PDTM_SCALE or BitMapScale(); on palette screens kept as
+ * ARGB and given pens per pixel (argb_image()). Contexts, locking and
+ * pictures across the modules: TECHNICAL.md.
+ *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
  */

@@ -3,7 +3,8 @@
  *
  * Parser (HTML -> node tree) and layout engine (node tree -> positioned
  * draw items). Nothing in here touches the Amiga OS directly except
- * through the hooks in html_sys.h, so the core can be tested on a host.
+ * through struct HEnv and the hsys_*() functions below, so the core can
+ * be tested on a host.
  *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.

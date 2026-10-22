@@ -3,8 +3,14 @@
  *
  * Alternative renderer for the html.gadget core: text is drawn with
  * FreeType (anti-aliased TrueType fonts), everything is composited into
- * a 32 bit ARGB strip buffer and then written to the window, with
- * WritePixelArray() on RTG screens or mapped to pens on palette screens.
+ * a 32 bit ARGB strip buffer (STRIP_H rows at a time, to save memory)
+ * and then written to the window, with WritePixelArray() on RTG screens
+ * or mapped to pens and written with WriteChunkyPixels() on palette
+ * screens.
+ *
+ * Fonts: the families in fontsets[] are searched in fontdirs[] (or
+ * HTMLTTF_FontDir), the first one found is used unless HTMLTTF_FontSet
+ * names one. Missing bold/italic faces are made by the renderer.
  *
  * Contexts: font files and pictures are only loaded in the application's
  * context (OM_NEW/OM_SET). FreeType itself never does I/O (memory faces)
