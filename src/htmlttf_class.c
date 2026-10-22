@@ -1,5 +1,6 @@
-/*
- * htmlttf_class.c - BOOPSI dispatcher of htmlttf.gadget
+/**
+ * @file htmlttf_class.c
+ * @brief BOOPSI dispatcher of htmlttf.gadget.
  *
  * Alternative renderer for the html.gadget core: text is drawn with
  * FreeType (anti-aliased TrueType fonts), everything is composited into
@@ -63,21 +64,22 @@
 #include "htmlttf_render.h"
 
 #ifndef RECTFMT_ARGB
-#define RECTFMT_ARGB 2
+#define RECTFMT_ARGB 2              /**< ARGB pixels for WritePixelArray() (cybergraphics) */
 #endif
 
-#define BIG_STACK     (64 * 1024)
-#define STRIP_H       32          /* rows rendered per pass */
-#define BAND          128         /* rows per band of the item index */
-#define FRAMEW        1
-#define MAXPENS       128         /* pens obtained on palette screens */
-#define NVAR          TR_NVAR
+#define BIG_STACK     (64 * 1024)   /**< private stack for layout and FreeType */
+#define STRIP_H       32          /**< rows rendered per pass */
+#define BAND          128         /**< rows per band of the item index */
+#define FRAMEW        1           /**< width of the recessed frame */
+#define MAXPENS       128         /**< pens obtained on palette screens */
+#define NVAR          TR_NVAR     /**< font variants: fixed * 4 + bold * 2 + italic */
 
-#define DEF_LINK   0x0000EEUL
-#define DEF_VLINK  0x551A8BUL
-#define DEF_ALINK  0xFF0000UL
+#define DEF_LINK   0x0000EEUL       /**< default link colour */
+#define DEF_VLINK  0x551A8BUL       /**< default colour of visited links */
+#define DEF_ALINK  0xFF0000UL       /**< default colour of the pressed link */
 
-/* font files of the supported families, NVAR per family (NULL = none) */
+/** Font files of the supported families: the name, then NVAR files
+ *  (NULL = none, made synthetically). */
 static const char *const fontsets[][NVAR + 1] = {
     { "Vera", "Vera.ttf", "VeraIt.ttf", "VeraBd.ttf", "VeraBI.ttf",
       "VeraMono.ttf", "VeraMoIt.ttf", "VeraMoBd.ttf", "VeraMoBI.ttf" },
@@ -86,89 +88,96 @@ static const char *const fontsets[][NVAR + 1] = {
     { "Noto", "NotoSans-Regular.ttf", "NotoSans-Italic.ttf", "NotoSans-Bold.ttf", "NotoSans-BoldItalic.ttf",
       "NotoSansMono-Regular.ttf", 0, "NotoSansMono-Bold.ttf", 0 },
 };
-#define NSETS (sizeof(fontsets) / sizeof(fontsets[0]))
+#define NSETS (sizeof(fontsets) / sizeof(fontsets[0]))  /**< number of families */
 
+/** Directories searched for the fonts (without HTMLTTF_FontDir). */
 static const char *const fontdirs[] = { "PROGDIR:fonts", "FONTS:_TrueType", "FONTS:TrueType", "FONTS:" };
-#define NDIRS (sizeof(fontdirs) / sizeof(fontdirs[0]))
+#define NDIRS (sizeof(fontdirs) / sizeof(fontdirs[0]))  /**< number of directories */
 
 /* ------------------------------------------------------------------ */
 /* data                                                                */
 
+/** A font file in memory and its face. */
 struct TFace {
-    UBYTE  *data;               /* the .ttf file in memory */
-    LONG    size;
-    FT_Face face;
-    BOOL    tried;
+    UBYTE  *data;               /**< the .ttf file in memory */
+    LONG    size;               /**< its size */
+    FT_Face face;               /**< the face, or NULL */
+    BOOL    tried;              /**< loading was tried (do not try again) */
 };
 
+/** Instance data of htmlttf.gadget. */
 struct HTMLData {
-    struct SignalSemaphore lock;
-    struct HDoc      *doc;
-    struct HLayout   *lay;
-    STRPTR            source;
-    struct TImage    *images;
-    struct TImage    *bgimg;             /* <body background> (in 'images') */
-    BOOL              loadimages;
-    LONG              imgtotal, imgloaded;
-    char              imgerror[200];
-    char              basedir[256];
-    STRPTR            linkurl;
+    struct SignalSemaphore lock;        /**< protects the document between application and Intuition */
+    struct HDoc      *doc;              /**< the document, or NULL */
+    struct HLayout   *lay;              /**< its layout, or NULL */
+    STRPTR            source;           /**< copy of the source (HTML_Text) */
+    struct TImage    *images;           /**< pictures of the document */
+    struct TImage    *bgimg;            /**< background picture of body (in images) */
+    BOOL              loadimages;       /**< HTML_LoadImages */
+    LONG              imgtotal;         /**< HTML_ImagesTotal */
+    LONG              imgloaded;        /**< HTML_ImagesLoaded */
+    char              imgerror[200];    /**< why the first picture failed, "" if none */
+    char              basedir[256];     /**< HTML_BaseDir */
+    STRPTR            linkurl;          /**< HTML_LinkURL */
 
-    LONG              top, left;
-    LONG              visw, vish;
-    LONG              laywidth;
-    LONG              margin;
-    BOOL              syscolors, autoanchors, frame;
-    /* a long method (export, print layout) holds the lock: Intuition's
-     * calls from input.device must not wait for it meanwhile          */
+    LONG              top;              /**< HTML_Top */
+    LONG              left;             /**< HTML_Left */
+    LONG              visw;             /**< visible width */
+    LONG              vish;             /**< visible height */
+    LONG              laywidth;         /**< width of the current layout, -1 = none */
+    LONG              margin;           /**< HTML_Margin */
+    BOOL              syscolors;        /**< HTML_SystemColors */
+    BOOL              autoanchors;      /**< HTML_AutoAnchors */
+    BOOL              frame;            /**< HTML_Frame */
+    /** A long method (export, print layout) holds the lock: Intuition's
+     *  calls from input.device must not wait for it meanwhile. */
     volatile BOOL     longop;
-    struct Task      *longtask;
-    struct Window    *deferwin;         /* drawing left out meanwhile, in this window */
-    LONG              activelink;
-    BOOL              pressed;
-    BOOL              havebox;
-    char              anchor[128];
-    struct HSel       sel;
-    BOOL              selecting;
-    ULONG             clicksecs, clickmicros;
-    LONG              clickitem;
-    STRPTR            seltext;
+    struct Task      *longtask;         /**< the task running the long method */
+    struct Window    *deferwin;         /**< drawing left out meanwhile, in this window */
+    LONG              activelink;       /**< link under the pressed mouse button, -1 = none */
+    BOOL              pressed;          /**< the mouse button is held on activelink */
+    BOOL              havebox;          /**< size known (GM_LAYOUT/GM_RENDER seen) */
+    char              anchor[128];      /**< pending HTML_Anchor */
+    struct HSel       sel;              /**< text selection */
+    BOOL              selecting;        /**< mouse button held for selecting */
+    ULONG             clicksecs;        /**< time of the last click (double click) */
+    ULONG             clickmicros;      /**< time of the last click, micro seconds */
+    LONG              clickitem;        /**< item of the last click */
+    STRPTR            seltext;          /**< returned by HTML_SelectedText */
 
-    /* FreeType */
-    FT_Library        ft;
-    char              fontdir[256];
-    int               fontset;           /* index into fontsets, -1 = none */
-    struct TFace      faces[NVAR];
-    struct TRender    r;                 /* glyph cache, faces, colours */
-    struct HEnv       env;
+    FT_Library        ft;               /**< FreeType */
+    char              fontdir[256];     /**< directory of the fonts in use */
+    int               fontset;           /**< index into fontsets, -1 = none */
+    struct TFace      faces[NVAR];      /**< the font files and faces */
+    struct TRender    r;                 /**< glyph cache, faces, colours */
+    struct HEnv       env;              /**< fonts and options for the layout */
 
-    /* output */
-    UBYTE            *stack;             /* private stack for FreeType/layout */
-    struct TPrint    *print;             /* HTMLM_PrintBegin .. HTMLM_PrintEnd */
-    tr_u32           *strip;
-    LONG              stripw;
-    UBYTE            *chunky;
-    UWORD            *penmap;            /* 15 bit RGB -> pen, 0xFFFF = unknown */
-    struct ColorMap  *cm;
-    LONG              pens[MAXPENS];
-    int               npens;
-    LONG              maxpen;            /* last pen the screen can show */
+    UBYTE            *stack;             /**< private stack for FreeType/layout */
+    struct TPrint    *print;             /**< HTMLM_PrintBegin .. HTMLM_PrintEnd */
+    tr_u32           *strip;            /**< ARGB buffer of STRIP_H rows */
+    LONG              stripw;           /**< its width */
+    UBYTE            *chunky;           /**< palette screens: pens of a strip */
+    UWORD            *penmap;            /**< 15 bit RGB -> pen, 0xFFFF = unknown */
+    struct ColorMap  *cm;               /**< colour map the pens are from */
+    LONG              pens[MAXPENS];    /**< pens obtained */
+    int               npens;            /**< number of them */
+    LONG              maxpen;            /**< last pen the screen can show */
 
-    /* off-screen buffer of the visible area. Scrolling by a few lines
-     * moves it and renders only the new strip. bufok: it shows lay at
-     * buftop/bufleft and nothing else changed; scrollonly: the redraw
-     * is for a new position only.                                    */
+    /** Off-screen buffer of the visible area. Scrolling by a few lines
+     *  moves it and renders only the new strip. */
     struct BitMap    *bm;
-    struct Layer_Info *li;
-    struct Layer     *layer;
-    LONG              bmw, bmh;
-    struct BitMap    *friend;
-    BOOL              bufok, scrollonly;
-    LONG              buftop, bufleft;
-    struct HLayout   *buflay;
+    struct Layer_Info *li;              /**< layer info of the buffer */
+    struct Layer     *layer;            /**< layer of the buffer (clipping) */
+    LONG              bmw;              /**< buffer width */
+    LONG              bmh;              /**< buffer height */
+    struct BitMap    *friend;           /**< friend bitmap the buffer was made for */
+    BOOL              bufok;            /**< it shows lay at buftop/bufleft and nothing else changed */
+    BOOL              scrollonly;       /**< the redraw is for a new position only */
+    LONG              buftop;           /**< document y of the buffer */
+    LONG              bufleft;          /**< document x of the buffer */
+    struct HLayout   *buflay;           /**< layout the buffer shows */
 
-    /* items per band (TRender.bandfirst/bandlast) */
-    long             *bands;
+    long             *bands;            /**< items per band (TRender.bandfirst/bandlast) */
 };
 
 const ULONG html_inst_size = sizeof(struct HTMLData);
@@ -199,12 +208,33 @@ void hsys_free(void *pool, void *mem, long size)
     if (mem) FreePooled(pool, mem, size <= 0 ? 4 : size);
 }
 
+/**
+ * @brief memcpy() for FreeType and gcc (the class links without a C
+ *        library).
+ * @param d Destination.
+ * @param s Source.
+ * @param n Number of bytes.
+ * @return @p d.
+ */
 void *memcpy(void *d, const void *s, size_t n) { h_memcpy(d, s, (long)n); return d; }
+/**
+ * @brief memset() for FreeType and gcc.
+ * @param d Destination.
+ * @param c Byte value.
+ * @param n Number of bytes.
+ * @return @p d.
+ */
 void *memset(void *d, int c, size_t n) { h_memset(d, c, (long)n); return d; }
 
 void *tr_alloc(long size) { return AllocVec(size > 0 ? size : 4, MEMF_ANY | MEMF_CLEAR); }
 void tr_free(void *mem) { if (mem) FreeVec(mem); }
 
+/**
+ * @brief Copy a string, cut to the buffer size.
+ * @param[out] dst Destination.
+ * @param src Source (NULL gives "").
+ * @param max Size of the destination.
+ */
 static void copy_name(char *dst, CONST_STRPTR src, int max)
 {
     int i;
@@ -215,6 +245,14 @@ static void copy_name(char *dst, CONST_STRPTR src, int max)
 /* ------------------------------------------------------------------ */
 /* running code on a private stack                                     */
 
+/**
+ * @brief Call a function on another stack (68k assembler below):
+ *        StackSwap(), call, StackSwap() back.
+ * @param sss The stack.
+ * @param func The function.
+ * @param arg Its argument.
+ * @return What the function returned.
+ */
 ULONG html_swapcall(struct StackSwapStruct *sss, ULONG (*func)(APTR), APTR arg);
 __asm__(
     "   .text\n"
@@ -239,8 +277,14 @@ __asm__(
     "   movem.l (sp)+,d2-d3/a2-a3/a6\n"
     "   rts\n");
 
-/* 'stack' may be the object's stack (only with the semaphore held) or
- * NULL for a temporary one                                              */
+/**
+ * @brief Run a function on a private 64 KB stack.
+ * @param stack The object's stack (only with the semaphore held), or NULL
+ *        for a temporary one.
+ * @param func The function.
+ * @param arg Its argument.
+ * @return FALSE if there was no memory for a temporary stack.
+ */
 static BOOL call_big_stack(UBYTE *stack, ULONG (*func)(APTR), APTR arg)
 {
     struct StackSwapStruct sss;
@@ -261,19 +305,29 @@ static BOOL call_big_stack(UBYTE *stack, ULONG (*func)(APTR), APTR arg)
 /* ------------------------------------------------------------------ */
 /* fonts (FreeType)                                                    */
 
+/**
+ * @brief HEnv.text_width: measures with FreeType.
+ * @param user The gadget.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return The width in pixels.
+ */
 static long text_width_cb(void *user, int font, int style, const char *s, long len)
 {
     struct HTMLData *d = user;
     return tr_text_width(&d->r, font, style, s, len);
 }
 
-/* semaphore held: line metrics of every font index */
+/** @brief Line metrics of every font index; the layout is redone (semaphore held). @param d The gadget. */
 static void update_metrics(struct HTMLData *d)
 {
     tr_metrics(&d->r, &d->env);
     d->laywidth = -1;
 }
 
+/** @brief Does a file exist? @param name Its name. @return TRUE if it does. */
 static BOOL file_exists(CONST_STRPTR name)
 {
     BPTR l = Lock((STRPTR)name, ACCESS_READ);
@@ -281,13 +335,26 @@ static BOOL file_exists(CONST_STRPTR name)
     return l != 0;
 }
 
+/**
+ * @brief Path of a font file in the chosen directory.
+ * @param d The gadget.
+ * @param file The file name.
+ * @param[out] out Gets the path.
+ * @param max Size of @p out.
+ */
 static void font_path(struct HTMLData *d, const char *file, char *out, LONG max)
 {
     copy_name(out, (CONST_STRPTR)d->fontdir, max);
     AddPart((STRPTR)out, (STRPTR)file, max);
 }
 
-/* app context: chooses directory and family */
+/**
+ * @brief Choose the font directory and family: the first family found in
+ *        the directories, or the one asked for (application's context).
+ * @param d The gadget.
+ * @param dir HTMLTTF_FontDir, or NULL to search fontdirs.
+ * @param set HTMLTTF_FontSet, or NULL for the first one found.
+ */
 static void find_fontset(struct HTMLData *d, CONST_STRPTR dir, CONST_STRPTR set)
 {
     char path[300];
@@ -310,7 +377,13 @@ static void find_fontset(struct HTMLData *d, CONST_STRPTR dir, CONST_STRPTR set)
     }
 }
 
-/* app context: reads a font file; returns FALSE if missing */
+/**
+ * @brief Read a font file into memory (application's context).
+ * @param d The gadget.
+ * @param v Variant index.
+ * @param[out] tf Gets the data.
+ * @return FALSE if the file is missing.
+ */
 static BOOL read_font(struct HTMLData *d, int v, struct TFace *tf)
 {
     const char *file = d->fontset >= 0 ? fontsets[d->fontset][v + 1] : 0;
@@ -335,12 +408,19 @@ static BOOL read_font(struct HTMLData *d, int v, struct TFace *tf)
  * runs on the object's private stack                                    */
 static void free_faces(struct HTMLData *d);
 
+/** Arguments of faces_func(). */
 struct FaceArgs {
-    struct HTMLData *d;
-    struct TFace    *nf;
-    BOOL             any;
+    struct HTMLData *d;                 /**< the gadget */
+    struct TFace    *nf;                /**< the font files read (NVAR) */
+    BOOL             any;               /**< gets TRUE if a face was opened */
 };
 
+/**
+ * @brief Open the faces read by load_faces() and set the metrics (on the
+ *        private stack).
+ * @param arg The FaceArgs.
+ * @return 0.
+ */
 static ULONG faces_func(APTR arg)
 {
     struct FaceArgs *fa = arg;
@@ -369,12 +449,14 @@ static ULONG faces_func(APTR arg)
     return 0;
 }
 
+/** @brief update_metrics() on the private stack. @param arg The gadget. @return 0. */
 static ULONG metrics_func(APTR arg)
 {
     update_metrics(arg);
     return 0;
 }
 
+/** @brief Initialise FreeType on the private stack. @param arg The gadget. @return 0. */
 static ULONG init_func(APTR arg)
 {
     struct HTMLData *d = arg;
@@ -382,6 +464,7 @@ static ULONG init_func(APTR arg)
     return 0;
 }
 
+/** @brief free_faces() on the private stack. @param arg The gadget. @return 0. */
 static ULONG done_func(APTR arg)
 {
     struct HTMLData *d = arg;
@@ -391,7 +474,12 @@ static ULONG done_func(APTR arg)
     return 0;
 }
 
-/* app context: loads the variants in 'mask' (bit = variant index) */
+/**
+ * @brief Load the font variants a document needs: the files are read in
+ *        the application's context, the faces opened on the private stack.
+ * @param d The gadget.
+ * @param mask Bit per variant index.
+ */
 static void load_faces(struct HTMLData *d, ULONG mask)
 {
     struct TFace nf[NVAR];
@@ -416,6 +504,7 @@ static void load_faces(struct HTMLData *d, ULONG mask)
     ReleaseSemaphore(&d->lock);
 }
 
+/** @brief Free the font instances, faces and font files. @param d The gadget. */
 static void free_faces(struct HTMLData *d)
 {
     int v;
@@ -428,7 +517,12 @@ static void free_faces(struct HTMLData *d)
     }
 }
 
-/* which variants does the document use (roughly: any bold, italic, fixed) */
+/**
+ * @brief Which variants does the document use (roughly: any bold, italic,
+ *        fixed)?
+ * @param doc The document.
+ * @return Bit per variant index.
+ */
 static ULONG faces_used(struct HDoc *doc)
 {
     struct HNode *n = doc->root;
@@ -473,6 +567,7 @@ static ULONG faces_used(struct HDoc *doc)
 /* ------------------------------------------------------------------ */
 /* colours                                                             */
 
+/** @brief Colour of a screen pen. @param gi GadgetInfo. @param pen The pen. @return 0xRRGGBB. */
 static ULONG pen_rgb(struct GadgetInfo *gi, LONG pen)
 {
     ULONG rgb[3];
@@ -480,6 +575,7 @@ static ULONG pen_rgb(struct GadgetInfo *gi, LONG pen)
     return ((rgb[0] >> 8) & 0xFF0000) | ((rgb[1] >> 16) & 0xFF00) | (rgb[2] >> 24);
 }
 
+/** @brief Release the pens obtained on a palette screen and the pen map. @param d The gadget. */
 static void release_pens(struct HTMLData *d)
 {
     int i;
@@ -489,11 +585,17 @@ static void release_pens(struct HTMLData *d)
     if (d->penmap) { FreeVec(d->penmap); d->penmap = NULL; }
 }
 
-/* palette screens: the colour gets a pen of its own if one is free and
- * is entered for its 15 bit key, before map_pen() maps pixels near it to
+/**
+ * @brief Palette screens: give a colour a pen of its own if one is free.
+ *
+ * It is entered for its 15 bit key before map_pen() maps pixels near it to
  * whatever pen it gets first (white took the pen of the code background).
  * Used for the page background and the light colours (light enough: see
- * html_light_pen()).                                                     */
+ * html_light_pen()).
+ *
+ * @param d The gadget.
+ * @param rgb The colour.
+ */
 static void exact_pen(struct HTMLData *d, ULONG rgb)
 {
     ULONG key = ((rgb >> 9) & 0x7C00) | ((rgb >> 6) & 0x03E0) | ((rgb >> 3) & 0x001F);
@@ -510,7 +612,13 @@ static void exact_pen(struct HTMLData *d, ULONG rgb)
     d->penmap[key] = (UWORD)pen;
 }
 
-/* palette screens: ARGB -> pen */
+/**
+ * @brief Palette screens: the pen of an ARGB colour (obtained or the
+ *        nearest one, cached by its 15 bit key).
+ * @param d The gadget.
+ * @param argb The colour.
+ * @return The pen.
+ */
 static UBYTE map_pen(struct HTMLData *d, ULONG argb)
 {
     ULONG key = ((argb >> 9) & 0x7C00) | ((argb >> 6) & 0x03E0) | ((argb >> 3) & 0x001F);
@@ -533,6 +641,12 @@ static UBYTE map_pen(struct HTMLData *d, ULONG argb)
 /* ------------------------------------------------------------------ */
 /* geometry                                                            */
 
+/**
+ * @brief The gadget's box in the window (GFLG_REL* resolved).
+ * @param g The gadget.
+ * @param gi GadgetInfo.
+ * @param[out] b Gets the box.
+ */
 static void gadget_box(struct Gadget *g, struct GadgetInfo *gi, struct IBox *b)
 {
     b->Left = g->LeftEdge;
@@ -547,8 +661,10 @@ static void gadget_box(struct Gadget *g, struct GadgetInfo *gi, struct IBox *b)
     }
 }
 
+/** @brief Width of the frame. @param d The gadget. @return FRAMEW with HTML_Frame, else 0. */
 static LONG inset(struct HTMLData *d) { return d->frame ? FRAMEW : 0; }
 
+/** @brief Set the visible area from the gadget's box. @param d The gadget. @param box The box. */
 static void update_visible(struct HTMLData *d, struct IBox *box)
 {
     d->visw = box->Width - 2 * inset(d);
@@ -558,6 +674,7 @@ static void update_visible(struct HTMLData *d, struct IBox *box)
     d->havebox = TRUE;
 }
 
+/** @brief Keep the scroll position inside the document. @param d The gadget. */
 static void clamp_scroll(struct HTMLData *d)
 {
     LONG maxt = (d->lay ? d->lay->height : 0) - d->vish;
@@ -571,12 +688,14 @@ static void clamp_scroll(struct HTMLData *d)
 /* ------------------------------------------------------------------ */
 /* layout (call with the semaphore held)                               */
 
+/** Arguments of layout_func(). */
 struct LayoutArgs {
-    struct HTMLData *d;
-    LONG             width;
-    struct HLayout  *result;
+    struct HTMLData *d;                 /**< the gadget */
+    LONG             width;             /**< viewport width */
+    struct HLayout  *result;            /**< gets the layout, or NULL */
 };
 
+/** @brief html_layout() on the private stack. @param arg The LayoutArgs. @return 0. */
 static ULONG layout_func(APTR arg)
 {
     struct LayoutArgs *la = arg;
@@ -584,6 +703,7 @@ static ULONG layout_func(APTR arg)
     return 0;
 }
 
+/** @brief Free the band index. @param d The gadget. */
 static void free_index(struct HTMLData *d)
 {
     if (d->bands) FreeVec(d->bands);
@@ -593,8 +713,12 @@ static void free_index(struct HTMLData *d)
     d->r.nbands = 0;
 }
 
-/* the band index of d->lay for tr_render_strip(), with its margins:
- * text one line height lower (underline, glyphs), bullets it->w high */
+/**
+ * @brief Build the band index of d->lay for tr_render_strip(), with its
+ *        margins: text one line height lower (underline, glyphs), bullets
+ *        it->w high.
+ * @param d The gadget.
+ */
 static void build_index(struct HTMLData *d)
 {
     struct HLayout *lay = d->lay;
@@ -629,6 +753,7 @@ static void build_index(struct HTMLData *d)
     d->r.idxlay = lay;
 }
 
+/** @brief Free the off-screen buffer. @param d The gadget. */
 static void free_buffer(struct HTMLData *d)
 {
     if (d->layer) { DeleteLayer(0, d->layer); d->layer = NULL; }
@@ -638,8 +763,14 @@ static void free_buffer(struct HTMLData *d)
     d->bufok = FALSE;
 }
 
-/* a bitmap of the screen's format for the visible area, NULL without
- * memory (then the strips go to the window directly)                  */
+/**
+ * @brief A bitmap of the screen's format for the visible area, with a
+ *        layer, kept while the size and screen stay.
+ * @param d The gadget.
+ * @param gi GadgetInfo.
+ * @return Its RastPort, or NULL without memory (then the strips go to the
+ *         window directly).
+ */
 static struct RastPort *get_buffer(struct HTMLData *d, struct GadgetInfo *gi)
 {
     struct BitMap *friend = gi->gi_Screen->RastPort.BitMap;
@@ -657,6 +788,12 @@ static struct RastPort *get_buffer(struct HTMLData *d, struct GadgetInfo *gi)
     return d->layer->rp;
 }
 
+/**
+ * @brief Lay the document out again if the width changed, and scroll to a
+ *        pending anchor (semaphore held).
+ * @param d The gadget.
+ * @return TRUE if the scroll position was changed by an anchor.
+ */
 static BOOL ensure_layout(struct HTMLData *d)
 {
     struct LayoutArgs la;
@@ -684,15 +821,25 @@ static BOOL ensure_layout(struct HTMLData *d)
     return FALSE;
 }
 
+/** Arguments of render_func(). */
 struct RenderArgs {
-    struct HTMLData   *d;
-    struct GadgetInfo *gi;
-    struct RastPort   *rp;
-    LONG               ix, iy;
-    LONG               y0, y1;          /* rows of the visible area to render */
-    BOOL               ok;              /* FALSE: no memory, nothing rendered */
+    struct HTMLData   *d;               /**< the gadget */
+    struct GadgetInfo *gi;              /**< GadgetInfo of the window */
+    struct RastPort   *rp;              /**< RastPort to draw into (buffer or window) */
+    LONG               ix;              /**< x of the visible area in rp */
+    LONG               iy;              /**< y of the visible area in rp */
+    LONG               y0;              /**< first row of the visible area to render */
+    LONG               y1;              /**< row after the last one */
+    BOOL               ok;              /**< FALSE: no memory, nothing rendered */
 };
 
+/**
+ * @brief Render the rows y0..y1 of the visible area in strips of STRIP_H
+ *        rows: WritePixelArray() on RTG, pens and WriteChunkyPixels() on
+ *        palette screens.
+ * @param arg The RenderArgs.
+ * @return 0 if there is no memory.
+ */
 static ULONG render_strips(APTR arg)
 {
     struct RenderArgs *ra = arg;
@@ -763,6 +910,7 @@ static ULONG render_strips(APTR arg)
     return 1;
 }
 
+/** @brief render_strips() on the private stack. @param arg The RenderArgs. @return 0. */
 static ULONG render_func(APTR arg)
 {
     struct RenderArgs *ra = arg;
@@ -770,6 +918,16 @@ static ULONG render_func(APTR arg)
     return 0;
 }
 
+/**
+ * @brief Draw a 3D frame into a RastPort.
+ * @param rp The RastPort.
+ * @param x Left.
+ * @param y Top.
+ * @param w Width.
+ * @param h Height.
+ * @param light Pen of the top and left edge.
+ * @param dark Pen of the bottom and right edge.
+ */
 static void bevel_rp(struct RastPort *rp, LONG x, LONG y, LONG w, LONG h, LONG light, LONG dark)
 {
     if (w < 2 || h < 2) return;
@@ -781,6 +939,15 @@ static void bevel_rp(struct RastPort *rp, LONG x, LONG y, LONG w, LONG h, LONG l
     RectFill(rp, x + w - 1, y + 1, x + w - 1, y + h - 1);
 }
 
+/**
+ * @brief Draw the gadget: frame and visible area, through the off-screen
+ *        buffer (scrolling moves it and renders only the new strip).
+ * @param d The gadget.
+ * @param g The gadget structure.
+ * @param gi GadgetInfo.
+ * @param rp RastPort of the window.
+ * @param full Redraw everything (else only what changed).
+ */
 static void render(struct HTMLData *d, struct Gadget *g, struct GadgetInfo *gi, struct RastPort *rp, BOOL full)
 {
     struct IBox box;
@@ -840,6 +1007,7 @@ static void render(struct HTMLData *d, struct Gadget *g, struct GadgetInfo *gi, 
     ReleaseSemaphore(&d->lock);
 }
 
+/** @brief Redraw the gadget (GREDRAW_UPDATE) from outside GM_RENDER. @param o The object. @param gi GadgetInfo (NULL does nothing). */
 static void redraw(Object *o, struct GadgetInfo *gi)
 {
     struct RastPort *rp;
@@ -857,6 +1025,14 @@ static void redraw(Object *o, struct GadgetInfo *gi)
 /* ------------------------------------------------------------------ */
 /* notification                                                        */
 
+/**
+ * @brief Send the scroll attributes (HTML_Top, HTML_Total, HTML_Visible
+ *        and the horizontal ones) with OM_NOTIFY, e.g. to the scrollers.
+ * @param cl The class.
+ * @param o The object.
+ * @param gi GadgetInfo.
+ * @param flags OPUF_* flags.
+ */
 static void notify(Class *cl, Object *o, struct GadgetInfo *gi, ULONG flags)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -882,6 +1058,7 @@ static void notify(Class *cl, Object *o, struct GadgetInfo *gi, ULONG flags)
 /* ------------------------------------------------------------------ */
 /* pictures (datatypes -> ARGB)                                        */
 
+/** @brief Free a list of pictures. @param im The first picture. */
 static void free_images(struct TImage *im)
 {
     while (im) {
@@ -892,6 +1069,16 @@ static void free_images(struct TImage *im)
     }
 }
 
+/**
+ * @brief Resolve the src of a picture relative to the document's directory:
+ *        data: and remote URLs are refused, file:/// is stripped, ./ and
+ *        ../ are resolved, a query or fragment is dropped.
+ * @param base Directory of the document, or NULL.
+ * @param src The src attribute.
+ * @param[out] out Gets the path.
+ * @param max Size of @p out.
+ * @return FALSE if it is no local file.
+ */
 static BOOL resolve_path(CONST_STRPTR base, const char *src, char *out, LONG max)
 {
     char rel[256];
@@ -915,13 +1102,22 @@ static BOOL resolve_path(CONST_STRPTR base, const char *src, char *out, LONG max
     return AddPart((STRPTR)out, (STRPTR)rel, max) ? TRUE : FALSE;
 }
 
+/** State of loading the pictures of a document. */
 struct ImgLoad {
-    struct TImage *list;
-    struct TImage *bgimg;
-    LONG           total, loaded;
-    char           err[200];
+    struct TImage *list;                /**< pictures loaded so far */
+    struct TImage *bgimg;               /**< background picture of body */
+    LONG           total;               /**< pictures in the document */
+    LONG           loaded;              /**< pictures loaded */
+    char           err[200];            /**< why the first picture failed */
 };
 
+/**
+ * @brief Remember why the first picture failed (HTML_ImageError).
+ * @param il The loading state.
+ * @param path The picture.
+ * @param step What failed.
+ * @param code IoErr() or DTERROR_* code.
+ */
 static void image_error(struct ImgLoad *il, const char *path, const char *step, LONG code)
 {
     char reason[100];
@@ -956,6 +1152,15 @@ static void image_error(struct ImgLoad *il, const char *path, const char *step, 
     il->err[n] = 0;
 }
 
+/**
+ * @brief Load a picture as ARGB (PDTM_READPIXELARRAY), scaled to the size
+ *        of the width/height attributes.
+ * @param il The loading state.
+ * @param path The file.
+ * @param reqw Requested width, 0 = natural.
+ * @param reqh Requested height, 0 = natural.
+ * @return The picture, or NULL.
+ */
 static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw, LONG reqh)
 {
     struct TImage *im;
@@ -1046,6 +1251,13 @@ static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     return im;
 }
 
+/**
+ * @brief Load the pictures of a document: page, table and cell backgrounds
+ *        and img/input type=image (application's context).
+ * @param il The loading state.
+ * @param doc The document.
+ * @param basedir Directory of the document.
+ */
 static void load_images(struct ImgLoad *il, struct HDoc *doc, CONST_STRPTR basedir)
 {
     struct TImage *im;
@@ -1096,12 +1308,14 @@ static void load_images(struct ImgLoad *il, struct HDoc *doc, CONST_STRPTR based
 /* ------------------------------------------------------------------ */
 /* documents                                                           */
 
+/** Arguments of parse_func(). */
 struct ParseArgs {
-    CONST_STRPTR  src;
-    LONG          len;
-    struct HDoc  *doc;
+    CONST_STRPTR  src;                  /**< the source */
+    LONG          len;                  /**< its length */
+    struct HDoc  *doc;                  /**< gets the document, or NULL */
 };
 
+/** @brief html_parse() on the private stack. @param arg The ParseArgs. @return 0. */
 static ULONG parse_func(APTR arg)
 {
     struct ParseArgs *pa = arg;
@@ -1109,6 +1323,16 @@ static ULONG parse_func(APTR arg)
     return 0;
 }
 
+/**
+ * @brief Set a new document: parse it on the private stack, load fonts and
+ *        pictures in the application's context, then swap it in under the
+ *        semaphore.
+ * @param d The gadget.
+ * @param src The source.
+ * @param len Its length.
+ * @param basedir Directory of the document, or NULL.
+ * @return FALSE if there is no memory.
+ */
 static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_STRPTR basedir)
 {
     struct ParseArgs pa;
@@ -1160,6 +1384,12 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     return TRUE;
 }
 
+/**
+ * @brief Load an HTML file and set it as document (HTML_File).
+ * @param d The gadget.
+ * @param name The file.
+ * @return FALSE if it cannot be read.
+ */
 static BOOL load_file(struct HTMLData *d, CONST_STRPTR name)
 {
     BPTR fh;
@@ -1187,6 +1417,13 @@ static BOOL load_file(struct HTMLData *d, CONST_STRPTR name)
 /* ------------------------------------------------------------------ */
 /* links                                                               */
 
+/**
+ * @brief The link under a mouse position.
+ * @param d The gadget.
+ * @param mx X relative to the gadget.
+ * @param my Y relative to the gadget.
+ * @return The link index, -1 if none.
+ */
 static LONG link_at(struct HTMLData *d, WORD mx, WORD my)
 {
     struct HLayout *lay = d->lay;
@@ -1205,7 +1442,7 @@ static LONG link_at(struct HTMLData *d, WORD mx, WORD my)
 /* ------------------------------------------------------------------ */
 /* attributes                                                          */
 
-/* app context: selection -> clipboard */
+/** @brief Copy the selection to the clipboard (application's context). @param d The gadget. */
 static void copy_selection(struct HTMLData *d)
 {
     STRPTR buf = NULL;
@@ -1221,6 +1458,14 @@ static void copy_selection(struct HTMLData *d)
     }
 }
 
+/**
+ * @brief OM_SET/OM_UPDATE (and the attributes of OM_NEW).
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return Non-zero if the gadget was redrawn (it redraws itself when a
+ *         GadgetInfo is given).
+ */
 static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1333,6 +1578,13 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
     return rv;
 }
 
+/**
+ * @brief OM_GET.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return TRUE if the attribute is known.
+ */
 static ULONG get_attr(Class *cl, Object *o, struct opGet *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1382,6 +1634,13 @@ static ULONG get_attr(Class *cl, Object *o, struct opGet *msg)
 /* ------------------------------------------------------------------ */
 /* object life cycle                                                   */
 
+/**
+ * @brief OM_NEW: creates the object, FreeType and the fonts.
+ * @param cl The class.
+ * @param o The class object.
+ * @param msg The message.
+ * @return The object, or NULL.
+ */
 static Object *om_new(Class *cl, Object *o, struct opSet *msg)
 {
     struct HTMLData *d;
@@ -1445,6 +1704,7 @@ static Object *om_new(Class *cl, Object *o, struct opSet *msg)
     return obj;
 }
 
+/** @brief OM_DISPOSE: frees everything of the object. @param cl The class. @param o The object. */
 static void om_dispose(Class *cl, Object *o)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1467,6 +1727,7 @@ static void om_dispose(Class *cl, Object *o)
 /* ------------------------------------------------------------------ */
 /* gadget methods                                                      */
 
+/** @brief GM_LAYOUT: new size. @param cl The class. @param o The object. @param msg The message. @return 1. */
 static ULONG gm_layout(Class *cl, Object *o, struct gpLayout *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1482,6 +1743,7 @@ static ULONG gm_layout(Class *cl, Object *o, struct gpLayout *msg)
     return 1;
 }
 
+/** @brief GM_DOMAIN: minimum, nominal and maximum size. @param cl The class. @param o The object. @param msg The message. @return 1. */
 static ULONG gm_domain(Class *cl, Object *o, struct gpDomain *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1497,6 +1759,13 @@ static ULONG gm_domain(Class *cl, Object *o, struct gpDomain *msg)
     return 1;
 }
 
+/**
+ * @brief GM_HITTEST: hit inside the frame (links and text selection).
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return GMR_GADGETHIT or 0.
+ */
 static ULONG gm_hittest(Class *cl, Object *o, struct gpHitTest *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1507,14 +1776,17 @@ static ULONG gm_hittest(Class *cl, Object *o, struct gpHitTest *msg)
     return l ? GMR_GADGETHIT : 0;
 }
 
-/* mouse -> text position; measuring may load glyphs, so FreeType runs on
- * the private stack (semaphore held)                                    */
+/** Arguments of pos_func(): measuring may load glyphs, so FreeType runs on the private stack (semaphore held). */
 struct PosArgs {
-    struct HTMLData *d;
-    long             x, y, item, ch;
-    int              ok;
+    struct HTMLData *d;                 /**< the gadget */
+    long             x;                 /**< document x */
+    long             y;                 /**< document y */
+    long             item;              /**< gets the item */
+    long             ch;                /**< gets the character */
+    int              ok;                /**< gets non-zero if there is a position */
 };
 
+/** @brief html_sel_pos() on the private stack. @param arg The PosArgs. @return 0. */
 static ULONG pos_func(APTR arg)
 {
     struct PosArgs *pa = arg;
@@ -1522,6 +1794,15 @@ static ULONG pos_func(APTR arg)
     return 0;
 }
 
+/**
+ * @brief Text position under the mouse.
+ * @param d The gadget.
+ * @param mx X relative to the gadget.
+ * @param my Y relative to the gadget.
+ * @param[out] item Gets the item.
+ * @param[out] ch Gets the character.
+ * @return FALSE if there is none.
+ */
 static BOOL sel_pos(struct HTMLData *d, WORD mx, WORD my, long *item, long *ch)
 {
     struct PosArgs pa;
@@ -1535,6 +1816,13 @@ static BOOL sel_pos(struct HTMLData *d, WORD mx, WORD my, long *item, long *ch)
     return pa.ok;
 }
 
+/**
+ * @brief Move the end of the selection to the mouse.
+ * @param d The gadget.
+ * @param mx X relative to the gadget.
+ * @param my Y relative to the gadget.
+ * @return TRUE if the selection changed.
+ */
 static BOOL sel_track(struct HTMLData *d, WORD mx, WORD my)
 {
     long it, ch;
@@ -1545,6 +1833,14 @@ static BOOL sel_track(struct HTMLData *d, WORD mx, WORD my)
     return TRUE;
 }
 
+/**
+ * @brief GM_GOACTIVE: press on a link, or start selecting (a double click
+ *        selects a word).
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return GMR_MEACTIVE or GMR_NOREUSE.
+ */
 static ULONG gm_goactive(Class *cl, Object *o, struct gpInput *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1592,6 +1888,14 @@ static ULONG gm_goactive(Class *cl, Object *o, struct gpInput *msg)
     return d->selecting ? GMR_MEACTIVE : GMR_NOREUSE;
 }
 
+/**
+ * @brief GM_HANDLEINPUT: link press and release, selecting with
+ *        scrolling at the edges.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return GMR_* (GMR_VERIFY with the link index on release over a link).
+ */
 static ULONG gm_handleinput(Class *cl, Object *o, struct gpInput *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1665,6 +1969,7 @@ static ULONG gm_handleinput(Class *cl, Object *o, struct gpInput *msg)
     return rv;
 }
 
+/** @brief GM_GOINACTIVE: ends a link press or a selection. @param cl The class. @param o The object. @param msg The message. @return 0. */
 static ULONG gm_goinactive(Class *cl, Object *o, struct gpGoInactive *msg)
 {
     struct HTMLData *d = INST_DATA(cl, o);
@@ -1682,7 +1987,14 @@ static ULONG gm_goinactive(Class *cl, Object *o, struct gpGoInactive *msg)
 /* ------------------------------------------------------------------ */
 /* HTMLM_Export                                                        */
 
-/* the pictures are there with their pixels (ARGB, alpha set) */
+/**
+ * @brief Pixels of a picture for HTMLM_Export: they are there as ARGB, the
+ *        JPEG file is loaded to pass it on.
+ * @param user The gadget.
+ * @param img The picture.
+ * @param[out] pi Gets the pixels.
+ * @return Non-zero if there are pixels.
+ */
 static int export_image(void *user, void *img, struct HPrintImage *pi)
 {
     struct TImage *im = img;
@@ -1695,18 +2007,21 @@ static int export_image(void *user, void *img, struct HPrintImage *pi)
     return 1;
 }
 
+/** @brief Free what export_image() loaded. @param user The gadget. @param pi The pixels. */
 static void export_image_free(void *user, struct HPrintImage *pi)
 {
     html_export_free_jpeg(pi);
 }
 
+/** Arguments of export_func(). */
 struct ExportArgs {
-    struct HTMLData *d;
-    Object          *o;
-    struct TagItem  *tags;
-    LONG             result;
+    struct HTMLData *d;                 /**< the gadget */
+    Object          *o;                 /**< the object */
+    struct TagItem  *tags;              /**< HTMLEX_... tags */
+    LONG             result;            /**< gets the result of html_export() */
 };
 
+/** @brief html_export() on the private stack. @param arg The ExportArgs. @return 0. */
 static ULONG export_func(APTR arg)
 {
     struct ExportArgs *a = arg;
@@ -1714,9 +2029,15 @@ static ULONG export_func(APTR arg)
     return 0;
 }
 
-/* on the gadget's own stack (semaphore held), as parsing and layout:
- * the layout is recursive (nested tables), the caller's stack may be
- * small                                                               */
+/**
+ * @brief HTMLM_Export, on the gadget's own stack (semaphore held), as
+ *        parsing and layout: the layout is recursive (nested tables), the
+ *        caller's stack may be small.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return As HTMLM_Export.
+ */
 static LONG export_doc(Class *cl, Object *o, struct hmExport *msg)
 {
     struct ExportArgs a;
@@ -1733,14 +2054,18 @@ static LONG export_doc(Class *cl, Object *o, struct hmExport *msg)
 /* ------------------------------------------------------------------ */
 /* bitmap printing                                                     */
 
+/** Arguments of print_begin_func() and print_render_func(). */
 struct PrintArgs {
-    struct HTMLData      *d;
-    struct TPrintOpts     opt;
-    struct hmPrintRender *msg;
-    long                  pages, w, h;
-    LONG                  result;
+    struct HTMLData      *d;            /**< the gadget */
+    struct TPrintOpts     opt;          /**< paper and resolution */
+    struct hmPrintRender *msg;          /**< HTMLM_PrintRender message */
+    long                  pages;        /**< gets the number of pages */
+    long                  w;            /**< gets the sheet width in pixels */
+    long                  h;            /**< gets the sheet height in pixels */
+    LONG                  result;       /**< gets the result */
 };
 
+/** @brief tp_begin() on the private stack. @param arg The PrintArgs. @return 0. */
 static ULONG print_begin_func(APTR arg)
 {
     struct PrintArgs *a = arg;
@@ -1750,6 +2075,7 @@ static ULONG print_begin_func(APTR arg)
     return 0;
 }
 
+/** @brief tp_render() on the private stack. @param arg The PrintArgs. @return 0. */
 static ULONG print_render_func(APTR arg)
 {
     struct PrintArgs *a = arg;
@@ -1759,6 +2085,13 @@ static ULONG print_render_func(APTR arg)
     return 0;
 }
 
+/**
+ * @brief HTMLM_PrintBegin: lay the document out for the printer.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return The number of pages, -1 on failure.
+ */
 static LONG print_begin(Class *cl, Object *o, struct hmPrintBegin *msg)
 {
     struct TagItem *tags = msg->hmpb_Tags;
@@ -1795,8 +2128,15 @@ static LONG print_begin(Class *cl, Object *o, struct hmPrintBegin *msg)
     return a.result;
 }
 
-/* may run on the printer's task: the semaphore keeps the screen output
- * away from the shared FreeType faces meanwhile                         */
+/**
+ * @brief HTMLM_PrintRender; may run on the printer's task: the semaphore
+ *        keeps the screen output away from the shared FreeType faces
+ *        meanwhile.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return TRUE if the rectangle was rendered.
+ */
 static ULONG print_render(Class *cl, Object *o, struct hmPrintRender *msg)
 {
     struct PrintArgs a;
@@ -1809,23 +2149,32 @@ static ULONG print_render(Class *cl, Object *o, struct hmPrintRender *msg)
     return (ULONG)a.result;
 }
 
-/* While HTMLM_Export or HTMLM_PrintBegin run (seconds), the methods that
+/**
+ * @brief Does a long method run on another task?
+ *
+ * While HTMLM_Export or HTMLM_PrintBegin run (seconds), the methods that
  * Intuition calls on input.device do not wait for the lock: Intuition
  * would stop, and while it holds the screen's layers (moving a window)
- * the application drawing a progress window would wait for Intuition -
- * a deadlock. Drawing is left out and done when the method is over;
- * clicks and scroller updates are ignored meanwhile.                    */
+ * the application drawing a progress window would wait for Intuition - a
+ * deadlock. Drawing is left out and done when the method is over; clicks
+ * and scroller updates are ignored meanwhile.
+ *
+ * @param d The gadget.
+ * @return TRUE if the caller must not wait for the lock.
+ */
 static BOOL held_long(struct HTMLData *d)
 {
     return d->longop && FindTask(NULL) != d->longtask;
 }
 
+/** @brief Mark the start of a long method. @param d The gadget. */
 static void long_begin(struct HTMLData *d)
 {
     d->longtask = FindTask(NULL);
     d->longop = TRUE;
 }
 
+/** @brief Mark its end and draw what was left out. @param o The object. @param d The gadget. */
 static void long_end(Object *o, struct HTMLData *d)
 {
     struct Window *win;

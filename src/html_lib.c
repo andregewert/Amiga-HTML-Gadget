@@ -1,5 +1,6 @@
-/*
- * html_lib.c - library frame of html.gadget
+/**
+ * @file html_lib.c
+ * @brief Library frame of html.gadget.
  *
  * A classic ReAction class library: OpenLibrary("gadgets/html.gadget")
  * creates and publishes the BOOPSI class "html.gadget"; the only
@@ -41,23 +42,26 @@ struct Library       *DiskfontBase;
 struct Library       *DataTypesBase;
 struct Library       *CyberGfxBase;
 
+/** Protects opening the disk based libraries (diskfont, datatypes, cybergraphics). */
 static struct SignalSemaphore DiskfontLock;
-static BPTR SegList;
+static BPTR SegList;                /**< our segment list, returned by LibExpunge() */
 
-#define STR(x) #x
-#define XSTR(x) STR(x)
+#define STR(x) #x                   /**< makes a string of @p x */
+#define XSTR(x) STR(x)              /**< makes a string of the value of macro @p x */
 
-static const char LibName[] = LIBNAME;
-/* the 68020 build (-m68020-60) says so in its version string */
+static const char LibName[] = LIBNAME;  /**< name of the library and the class */
+/** The 68020 build (-m68020-60) says so in its version string. */
 #ifdef __mc68020__
 #define LIBCPU " 68020+"
 #else
 #define LIBCPU ""
 #endif
+/** Version string ($VER), also the library's ID string (from offset 6). */
 static const char LibId[] = "$VER: " LIBNAME " " XSTR(LIBVERSION) "." XSTR(LIBREVISION) " (" LIBDATE ")" LIBCPU "\r\n";
 
+/** The library base. */
 struct HTMLBase {
-    struct ClassLibrary cl;
+    struct ClassLibrary cl;         /**< library node and the class */
 };
 
 static struct Library *LibInit(struct Library *base __asm("d0"), BPTR seglist __asm("a0"),
@@ -68,6 +72,7 @@ static BPTR LibExpunge(struct Library *base __asm("a6"));
 static ULONG LibNull(void);
 static Class *LibGetClass(struct Library *base __asm("a6"));
 
+/** Function table: the four standard vectors and HTML_GetClass(). */
 static const APTR FuncTable[] = {
     (APTR)LibOpen,
     (APTR)LibClose,
@@ -77,6 +82,7 @@ static const APTR FuncTable[] = {
     (APTR)-1
 };
 
+/** Table for RTF_AUTOINIT: base size, functions, no data, init routine. */
 static const ULONG InitTable[4] = {
     sizeof(struct HTMLBase),
     (ULONG)FuncTable,
@@ -84,6 +90,7 @@ static const ULONG InitTable[4] = {
     (ULONG)LibInit
 };
 
+/** The resident structure that makes the file a library. */
 const struct Resident ROMTag = {
     RTC_MATCHWORD,
     (struct Resident *)&ROMTag,
@@ -97,6 +104,7 @@ const struct Resident ROMTag = {
     (APTR)InitTable
 };
 
+/** @brief Close all libraries the class opened. */
 static void close_libs(void)
 {
     if (CyberGfxBase)  CloseLibrary(CyberGfxBase);
@@ -112,6 +120,17 @@ static void close_libs(void)
     GfxBase = NULL; IntuitionBase = NULL; DOSBase = NULL;
 }
 
+/**
+ * @brief Initialise the library: open the system libraries (V39) and
+ *        create and publish the class.
+ *
+ * The 68020 build refuses to run on a 68000/68010.
+ *
+ * @param base The library base.
+ * @param seglist Our segment list.
+ * @param sysbase exec.library.
+ * @return The base, or NULL on failure (the base is freed then).
+ */
 static struct Library *LibInit(struct Library *base __asm("d0"), BPTR seglist __asm("a0"),
                                struct ExecBase *sysbase __asm("a6"))
 {
@@ -153,6 +172,11 @@ fail:
     return NULL;
 }
 
+/**
+ * @brief OpenLibrary() vector.
+ * @param base The library base.
+ * @return The base.
+ */
 static struct Library *LibOpen(struct Library *base __asm("a6"))
 {
     base->lib_OpenCnt++;
@@ -160,6 +184,12 @@ static struct Library *LibOpen(struct Library *base __asm("a6"))
     return base;
 }
 
+/**
+ * @brief Expunge vector: removes the library unless it is open or objects
+ *        of the class still exist (then it is delayed).
+ * @param base The library base.
+ * @return The segment list, or 0 if the library stays.
+ */
 static BPTR LibExpunge(struct Library *base __asm("a6"))
 {
     struct HTMLBase *hb = (struct HTMLBase *)base;
@@ -186,6 +216,11 @@ static BPTR LibExpunge(struct Library *base __asm("a6"))
     return seg;
 }
 
+/**
+ * @brief CloseLibrary() vector; expunges a delayed expunge.
+ * @param base The library base.
+ * @return The segment list if the library was expunged, else 0.
+ */
 static BPTR LibClose(struct Library *base __asm("a6"))
 {
     if (--base->lib_OpenCnt == 0 && (base->lib_Flags & LIBF_DELEXP))
@@ -193,17 +228,22 @@ static BPTR LibClose(struct Library *base __asm("a6"))
     return 0;
 }
 
+/** @brief Reserved vector. @return 0. */
 static ULONG LibNull(void)
 {
     return 0;
 }
 
+/**
+ * @brief HTML_GetClass() (HTMLTTF_GetClass()): the class pointer.
+ * @param base The library base.
+ * @return The class.
+ */
 static Class *LibGetClass(struct Library *base __asm("a6"))
 {
     return ((struct HTMLBase *)base)->cl.cl_Class;
 }
 
-/* datatypes.library is disk based as well */
 BOOL html_open_datatypes(void)
 {
     ObtainSemaphore(&DiskfontLock);
@@ -212,8 +252,6 @@ BOOL html_open_datatypes(void)
     return DataTypesBase != NULL;
 }
 
-/* cybergraphics.library (RTG): WritePixelArray() for true colour output
- * (htmlttf.gadget), ReadPixelArray() for printing (html.gadget)         */
 BOOL html_open_cybergfx(void)
 {
     ObtainSemaphore(&DiskfontLock);
@@ -222,7 +260,6 @@ BOOL html_open_cybergfx(void)
     return CyberGfxBase != NULL;
 }
 
-/* diskfont.library is disk based: open it lazily from a process */
 void html_open_diskfont(void)
 {
     ObtainSemaphore(&DiskfontLock);
@@ -233,7 +270,6 @@ void html_open_diskfont(void)
 /* ------------------------------------------------------------------ */
 /* pens on palette screens (both gadgets)                              */
 
-/* 0xRRGGBB of pen n */
 ULONG html_cm_rgb(struct ColorMap *cm, LONG n)
 {
     ULONG rgb[3];
@@ -241,10 +277,6 @@ ULONG html_cm_rgb(struct ColorMap *cm, LONG n)
     return ((rgb[0] >> 8) & 0xFF0000) | ((rgb[1] >> 16) & 0xFF00) | (rgb[2] >> 24);
 }
 
-/* The pen of a light colour (code and table backgrounds) when none can
- * be obtained for it: the nearest light colour among the first npens
- * that is not white, so it stays visible on a white page; not obtained.
- * -1 if the palette has none.                                          */
 LONG html_light_pen(struct ColorMap *cm, LONG npens, ULONG col)
 {
     LONG n, best = -1, bestd = 0x7FFFFFFF, cnt = cm->Count < npens ? cm->Count : npens;

@@ -1,15 +1,22 @@
-/*
+/**
+ * @file ttfpreview.c
+ * @brief Host preview of htmlttf.gadget: parse, layout and FreeType
+ *        renderer, writes the whole page as PPM.
+ *
+ * Pictures are read from `<src>`.rgba ("w h\n" followed by RGBA pixels).
+ *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
  */
-/* host preview of htmlttf.gadget: parse + layout + FreeType renderer,
- * writes the whole page as PPM. Pictures: <src>.rgba ("w h\n" + RGBA). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/htmlttf_render.h"
 
-struct Blk { struct Blk *next; };
+/** Memory block of the pool (the hsys_*() hooks on top of malloc()). */
+struct Blk {
+    struct Blk *next;           /**< next block of the pool */
+};
 void *hsys_pool_create(void) { return calloc(1, sizeof(struct Blk)); }
 void hsys_pool_delete(void *pool)
 {
@@ -29,8 +36,15 @@ void hsys_free(void *pool, void *mem, long size) { (void)pool; (void)mem; (void)
 void *tr_alloc(long size) { return calloc(1, size > 0 ? size : 4); }
 void tr_free(void *mem) { free(mem); }
 
-static struct TRender R;
+static struct TRender R;        /**< the renderer */
 
+/**
+ * @brief Load the test picture of an img: `<src>`.rgba ("w h\n" followed by
+ *        RGBA pixels).
+ * @param basedir Directory of the page.
+ * @param src The src attribute.
+ * @return The picture, or NULL.
+ */
 static struct TImage *load_rgba(const char *basedir, const char *src)
 {
     char p[600]; FILE *g; int w, h; long k;
@@ -49,9 +63,25 @@ static struct TImage *load_rgba(const char *basedir, const char *src)
     im->w = w; im->h = h;
     return im;
 }
+/**
+ * @brief HEnv.text_width with the FreeType renderer.
+ * @param u Unused.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return The width.
+ */
 static long tw(void *u, int font, int style, const char *s, long len) { (void)u; return tr_text_width(&R, font, style, s, len); }
 
-/* like the gadget: read the whole file, open it as memory face */
+/**
+ * @brief Open a font as the gadget does: read the whole file, open it as
+ *        memory face.
+ * @param ft FreeType.
+ * @param dir Font directory.
+ * @param file File name (NULL: none).
+ * @return The face, or NULL.
+ */
 static FT_Face load_face(FT_Library ft, const char *dir, const char *file)
 {
     char path[512]; FT_Face f; FILE *fp; long n; unsigned char *mem;
@@ -65,6 +95,12 @@ static FT_Face load_face(FT_Library ft, const char *dir, const char *file)
     return FT_New_Memory_Face(ft, mem, n, 0, &f) ? 0 : f;
 }
 
+/**
+ * @brief Parse, lay out and render the page (arguments in the file head).
+ * @param argc Number of arguments.
+ * @param argv The arguments.
+ * @return 0 on success.
+ */
 int main(int argc, char **argv)
 {
     static char buf[1 << 20];

@@ -134,6 +134,7 @@ Cross-Build unter Linux mit [bebbos amiga-gcc](https://codeberg.org/bebbo/amiga-
 git submodule update --init   # einmal nach dem Klonen (oder: git clone --recursive)
 make            # Klassen, HTMLDemo, Beispielseiten und Schriften in bin/
 make check      # Tests für Parser, Layout und Drucken auf dem Host
+make docs       # HTML-Referenz mit Doxygen in build/docs (braucht doxygen)
 make dist       # Aminet-Archiv dist/html_gadget.lha
 ```
 

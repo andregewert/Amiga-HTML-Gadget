@@ -133,6 +133,7 @@ Cross compiled on Linux with [bebbo's amiga-gcc](https://codeberg.org/bebbo/amig
 git submodule update --init   # once after cloning (or: git clone --recursive)
 make            # classes, HTMLDemo, demo pages and fonts in bin/
 make check      # parser, layout and printing tests on the host
+make docs       # HTML reference with Doxygen in build/docs (needs doxygen)
 make dist       # Aminet archive dist/html_gadget.lha
 ```
 

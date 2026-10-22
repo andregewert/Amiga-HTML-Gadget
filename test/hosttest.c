@@ -1,15 +1,22 @@
-/*
+/**
+ * @file hosttest.c
+ * @brief Host test of the html.gadget core: parses a file, lays it out
+ *        with a fake fixed-metrics font and dumps the draw items.
+ *
+ * make check compares the output with test/`<page>`.expected.
+ *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
  */
-/* host test for the html.gadget core: parses a file, lays it out with a
- * fake fixed-metrics font and dumps the draw items */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/html_core.h"
 
-struct Blk { struct Blk *next; };
+/** Memory block of the pool (the hsys_*() hooks on top of malloc()). */
+struct Blk {
+    struct Blk *next;           /**< next block of the pool */
+};
 void *hsys_pool_create(void) { return calloc(1, sizeof(struct Blk)); }
 void hsys_pool_delete(void *pool)
 {
@@ -27,6 +34,16 @@ void *hsys_alloc(void *pool, long size)
 }
 void hsys_free(void *pool, void *mem, long size) { (void)pool; (void)mem; (void)size; }
 
+/**
+ * @brief Fake HEnv.text_width with fixed metrics: 6 + size/2 pixels per
+ *        character (fixed fonts 8), bold one more.
+ * @param u Unused.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s Unused.
+ * @param len Length of the text.
+ * @return The width.
+ */
 static long tw(void *u, int font, int style, const char *s, long len)
 {
     (void)u; (void)s;
@@ -34,6 +51,13 @@ static long tw(void *u, int font, int style, const char *s, long len)
     return len * cw + ((style & HS_BOLD) ? 1 : 0);
 }
 
+/**
+ * @brief Parse and lay out a page and dump the draw items.
+ * @param argc Number of arguments.
+ * @param argv page.html (default stdin), width (default 400), any third
+ *        argument: quiet.
+ * @return 0 on success.
+ */
 int main(int argc, char **argv)
 {
     static char buf[1 << 20];

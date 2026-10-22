@@ -1,5 +1,6 @@
-/*
- * html_argb.c - ARGB pictures, shared by both gadgets
+/**
+ * @file html_argb.c
+ * @brief ARGB pictures, shared by both gadgets.
  *
  * Resampling of 32 bit ARGB pixels (0xAARRGGBB in an unsigned int): the
  * scaled pictures of htmlttf.gadget, and of html.gadget on palette

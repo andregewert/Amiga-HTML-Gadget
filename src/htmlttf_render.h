@@ -1,5 +1,6 @@
-/*
- * htmlttf_render.h - platform independent renderer of htmlttf.gadget
+/**
+ * @file htmlttf_render.h
+ * @brief Platform independent renderer of htmlttf.gadget.
  *
  * FreeType glyph cache and software compositing of the layout items into
  * a 32 bit ARGB buffer. Used by the Amiga class and by the host preview
@@ -15,77 +16,175 @@
 #include FT_FREETYPE_H
 #include "html_core.h"
 
-/* 32 bit ARGB pixel (unsigned long is 64 bit on a host) */
+/** 32 bit ARGB pixel 0xAARRGGBB (unsigned long is 64 bit on a host). */
 typedef unsigned int tr_u32;
 
-#define TR_NVAR 8               /* fixed * 4 + bold * 2 + italic */
+#define TR_NVAR 8               /**< fixed * 4 + bold * 2 + italic */
 
-/* provided by the platform (AllocVec/FreeVec on the Amiga) */
-void *tr_alloc(long size);      /* zeroed */
+/**
+ * @brief Allocate zeroed memory; provided by the platform (AllocVec() on
+ *        the Amiga).
+ * @param size Size in bytes.
+ * @return The memory, or NULL if there is none.
+ */
+void *tr_alloc(long size);
+
+/**
+ * @brief Free memory from tr_alloc(); provided by the platform.
+ * @param mem The memory (NULL is allowed).
+ */
 void  tr_free(void *mem);
 
+/** A rendered glyph of the cache. */
 struct TGlyph {
-    unsigned char *bits;        /* 8 bit coverage, pitch = w */
-    short          left, top;   /* offset from pen position / baseline */
-    unsigned short w, h;
-    short          adv;
-    unsigned char  state;       /* 0 = not loaded, 1 = ok, 2 = failed */
+    unsigned char *bits;        /**< 8 bit coverage, pitch = w */
+    short          left;        /**< offset of the bitmap from the pen position */
+    short          top;         /**< offset of the bitmap's top above the baseline */
+    unsigned short w;           /**< bitmap width */
+    unsigned short h;           /**< bitmap height */
+    short          adv;         /**< advance in pixels */
+    unsigned char  state;       /**< 0 = not loaded, 1 = ok, 2 = failed */
 };
 
-/* one font variant in one pixel size with a glyph cache for Latin-1 */
+/** One font variant in one pixel size with a glyph cache for Latin-1. */
 struct TInst {
-    FT_Face        face;
-    unsigned short px;
-    unsigned char  synth;       /* 1 = embolden, 2 = slant (variant missing) */
-    struct TGlyph  g[256];
+    FT_Face        face;        /**< the FreeType face */
+    unsigned short px;          /**< pixel size (em) */
+    unsigned char  synth;       /**< 1 = embolden, 2 = slant (variant missing) */
+    struct TGlyph  g[256];      /**< glyphs by ISO-8859-1 code */
 };
 
-/* a picture as ARGB, already scaled to its display size (HNode.img) */
+/** A picture as ARGB, already scaled to its display size (HNode.img). */
 struct TImage {
-    struct TImage *next;
-    char           path[256];
-    long           reqw, reqh;
-    tr_u32        *pix;
-    long           w, h;
-    int            opaque;
-    tr_u32        *fpix;                /* copy scaled to the last box size, or NULL */
-    long           fw, fh;
+    struct TImage *next;                /**< next picture of the document */
+    char           path[256];           /**< file it was loaded from */
+    long           reqw;                /**< width requested by the width attribute, 0 = natural */
+    long           reqh;                /**< height requested by the height attribute, 0 = natural */
+    tr_u32        *pix;                 /**< pixels, w x h */
+    long           w;                   /**< width */
+    long           h;                   /**< height */
+    int            opaque;              /**< no pixel is transparent */
+    tr_u32        *fpix;                /**< copy scaled to the last box size, or NULL */
+    long           fw;                  /**< width of @c fpix */
+    long           fh;                  /**< height of @c fpix */
 };
 
+/** State of the renderer: fonts, glyph caches, colours. */
 struct TRender {
-    FT_Face        faces[TR_NVAR];      /* NULL = variant not available */
-    struct TInst  *inst[TR_NVAR][7];
-    long           basepx;              /* em size of body text */
-    /* colours, resolved by the platform before rendering */
-    unsigned long  penrgb[16];          /* DrawInfo pens as 0xRRGGBB */
-    unsigned long  link, vlink, alink;
-    struct HDoc   *doc;
-    long           activelink;
-    int            pressed;
-    const struct HSel *sel;             /* text selection or NULL */
-    struct TImage *bgimg;               /* <body background> or NULL */
-    struct HEnv   *env;                 /* for measuring the selection */
-    /* optional: items per band of 'band' pixels of idxlay (first and
-     * last index, the margins of tr_render_strip() included); the
-     * platform builds it, tr_render_strip() then skips the other items */
+    FT_Face        faces[TR_NVAR];      /**< NULL = variant not available */
+    struct TInst  *inst[TR_NVAR][7];    /**< instances per variant and size level, made on demand */
+    long           basepx;              /**< em size of body text */
+    unsigned long  penrgb[16];          /**< DrawInfo pens as 0xRRGGBB, resolved by the platform */
+    unsigned long  link;                /**< default link colour */
+    unsigned long  vlink;               /**< default colour of visited links */
+    unsigned long  alink;               /**< default colour of the pressed link */
+    struct HDoc   *doc;                 /**< the document (link colours, visited links) */
+    long           activelink;          /**< link under the mouse button, or -1 */
+    int            pressed;             /**< the mouse button is held on @c activelink */
+    const struct HSel *sel;             /**< text selection or NULL */
+    struct TImage *bgimg;               /**< background picture of body, or NULL */
+    struct HEnv   *env;                 /**< for measuring the selection */
+    /** Optional index: items per band of @c band pixels of idxlay (first
+     *  and last index, the margins of tr_render_strip() included); the
+     *  platform builds it, tr_render_strip() then skips the other items. */
     const struct HLayout *idxlay;
-    const long    *bandfirst, *bandlast;
-    long           nbands, band;
+    const long    *bandfirst;           /**< first item of each band */
+    const long    *bandlast;            /**< last item of each band */
+    long           nbands;              /**< number of bands */
+    long           band;                /**< height of a band in pixels */
 };
 
+/** A strip of the output: an ARGB buffer at a document position. */
 struct TStrip {
-    tr_u32        *buf;                 /* ARGB, w * h */
-    long           w, h;
-    long           dx, dy;              /* document coords of buf[0] */
+    tr_u32        *buf;                 /**< ARGB, w * h */
+    long           w;                   /**< width */
+    long           h;                   /**< height */
+    long           dx;                  /**< document x of buf[0] */
+    long           dy;                  /**< document y of buf[0] */
 };
 
+/**
+ * @brief Get the font instance for a font index and style, made on demand.
+ *
+ * A missing variant falls back to the one without italic, then without
+ * bold, then to the sans regular; bold and italic are then made
+ * synthetically.
+ *
+ * @param r The renderer.
+ * @param font Font index (HF_INDEX()).
+ * @param style Soft style (HS_BOLD, HS_ITALIC).
+ * @return The instance, or NULL if there is no font or no memory.
+ */
 struct TInst  *tr_get_inst(struct TRender *r, int font, int style);
+
+/**
+ * @brief Get a glyph from the cache, rendering it on first use.
+ * @param in The font instance.
+ * @param c ISO-8859-1 character.
+ * @return The glyph, or NULL if FreeType failed.
+ */
 struct TGlyph *tr_get_glyph(struct TInst *in, unsigned char c);
+
+/**
+ * @brief Free all font instances and their glyph caches (when the size
+ *        changes or the gadget is disposed).
+ * @param r The renderer.
+ */
 void           tr_free_insts(struct TRender *r);
+
+/**
+ * @brief Measure text (HEnv.text_width).
+ * @param r The renderer.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return The width in pixels (6 per character without a font).
+ */
 long           tr_text_width(struct TRender *r, int font, int style, const char *s, long len);
+
+/**
+ * @brief Fill in the line heights and baselines of a layout environment and
+ *        start a new HEnv.generation.
+ * @param r The renderer.
+ * @param[in,out] env The environment.
+ */
 void           tr_metrics(struct TRender *r, struct HEnv *env);
+
+/**
+ * @brief Pixel size of an HTML size level: 8/10/12/14/18/24/36 twelfths
+ *        of the base size, at least 7.
+ * @param base Size of normal text (level 3).
+ * @param level Level 1..7.
+ * @return The pixel size.
+ */
 long           tr_level_px(long base, int level);
+
+/**
+ * @brief Render the part of the document that falls into a strip.
+ *
+ * Fills the page background (and the tiled body picture), then draws
+ * the items that reach into the strip in layout order, text with its
+ * selection highlight. With the band index of TRender only the items of
+ * the strip's bands are looked at.
+ *
+ * @param r The renderer.
+ * @param lay The layout, or NULL for an empty page.
+ * @param syscolors Use the screen's pens for documents without colours.
+ * @param s The strip.
+ */
 void           tr_render_strip(struct TRender *r, struct HLayout *lay, int syscolors, struct TStrip *s);
+
+/**
+ * @brief Resample an ARGB picture into a new buffer (html_scale_argb()).
+ * @param src Source pixels.
+ * @param sw Source width.
+ * @param sh Source height.
+ * @param dw Destination width.
+ * @param dh Destination height.
+ * @return The new pixels (free with tr_free()), or NULL if there is no
+ *         memory.
+ */
 tr_u32        *tr_scale_argb(tr_u32 *src, long sw, long sh, long dw, long dh);
 
 #endif

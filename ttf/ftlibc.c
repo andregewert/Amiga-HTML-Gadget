@@ -1,7 +1,8 @@
-/*
- * ftlibc.c - the few C library functions FreeType needs, for a shared
- * library without C runtime. Memory comes from exec (AllocVec), which is
- * safe in every task context.
+/**
+ * @file ftlibc.c
+ * @brief The few C library functions FreeType needs, for a shared library
+ *        without C runtime. Memory comes from exec (AllocVec), which is
+ *        safe in every task context.
  *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.

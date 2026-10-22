@@ -8,6 +8,10 @@ Icons) kommen aus dem Submodule `amiga-devkit`:
 
 @amiga-devkit/docs/Amiga-Regeln.md
 
+Regeln für Dokumentationskommentare (Doxygen, `make docs`):
+
+@amiga-devkit/docs/Dokumentation.md
+
 ## Aufbau
 
 | Datei | Inhalt |
@@ -60,6 +64,11 @@ mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in d
 
 - `make`: Cross-Build (`/opt/amiga`, FreeType unter `~/AmiLib/freetype-2.3.8`, sonst
   `make FT=...`), läuft lokal. `make CPU=-m68020` baut alles für 68020.
+- `make docs`: HTML-Dokumentation aller Quellen mit Doxygen nach `build/docs/` (schlägt bei
+  jeder Warnung fehl); `make docs-html` und `make docs-htmlttf` nur die öffentlichen Header.
+  Ausgenommen sind die sfdc-Ausgabe (`include/clib`, `proto`, `inline`), FreeTypes
+  Konfigurationsheader und das erzeugte `src/html_afm.c`. Vor einem Commit, der Kommentare oder
+  Schnittstellen ändert, muss `make docs` ohne Warnung laufen.
 - `make preview`: rendert `demo/example.html` auf dem Host mit dem FreeType-Renderer nach
   `preview.ppm`. `make icons`: Beispiel-Icons aller Stile nach `icons/` und `icons/preview.png`.
 - `make` baut `htmlttf.gadget` zusätzlich für 68020–68060 nach `bin/68020/` (eigene Objekte

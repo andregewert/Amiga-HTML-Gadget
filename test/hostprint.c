@@ -1,18 +1,24 @@
-/*
+/**
+ * @file hostprint.c
+ * @brief Host test of the print engine: writes an HTML file as PostScript
+ *        or PDF (format from the file name).
+ *
+ * @verbatim
+   hostprint <page.html> <out.ps|out.pdf> [serif] [letter] [nobg] [ps1] [grid] [code] [dpi=n]
+   @endverbatim
+ *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
- */
-/* host test of the print engine: writes an HTML file as PostScript or
- * PDF (format from the file name)
- *
- *   hostprint <page.html> <out.ps|out.pdf> [serif] [letter] [nobg] [ps1] [grid] [code] [dpi=n]
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/html_print.h"
 
-struct Blk { struct Blk *next; };
+/** Memory block of the pool (the hsys_*() hooks on top of malloc()). */
+struct Blk {
+    struct Blk *next;           /**< next block of the pool */
+};
 void *hsys_pool_create(void) { return calloc(1, sizeof(struct Blk)); }
 void hsys_pool_delete(void *pool)
 {
@@ -30,8 +36,12 @@ void *hsys_alloc(void *pool, long size)
 }
 void hsys_free(void *pool, void *mem, long size) { (void)pool; (void)mem; (void)size; }
 
-/* every <img src> gets a test picture: a checkered ball, transparent
- * around it (as the Boing ball), in the size of width/height or 96x64 */
+/**
+ * @brief Give every img a test picture: a checkered ball, transparent
+ *        around it (as the Boing ball), in the size of width/height or
+ *        96x64.
+ * @param doc The document.
+ */
 static void fake_images(struct HDoc *doc)
 {
     struct HNode *n = doc->root;
@@ -47,6 +57,14 @@ static void fake_images(struct HDoc *doc)
     }
 }
 
+/**
+ * @brief HPrintOpts.image: the pixels of the test picture (noise="1":
+ *        random pixels with alpha in steps; jpeg="file": a JPEG file).
+ * @param user Unused.
+ * @param img The img node.
+ * @param[out] pi Gets the pixels.
+ * @return Non-zero if there are pixels.
+ */
 static int image(void *user, void *img, struct HPrintImage *pi)
 {
     struct HNode *n = img;
@@ -86,6 +104,7 @@ static int image(void *user, void *img, struct HPrintImage *pi)
     return 1;
 }
 
+/** @brief HPrintOpts.image_free. @param user Unused. @param pi The pixels. */
 static void image_free(void *user, struct HPrintImage *pi)
 {
     (void)user;
@@ -93,11 +112,18 @@ static void image_free(void *user, struct HPrintImage *pi)
     free((void *)pi->jpeg);
 }
 
+/** @brief HPrintOpts.write: to the output file. @param user The FILE. @param data The data. @param len Its length. */
 static void out(void *user, const char *data, long len)
 {
     fwrite(data, 1, len, (FILE *)user);
 }
 
+/**
+ * @brief Write a page as PostScript or PDF (options in the file head).
+ * @param argc Number of arguments.
+ * @param argv The arguments.
+ * @return 0 on success.
+ */
 int main(int argc, char **argv)
 {
     static char buf[1 << 20];

@@ -1,5 +1,6 @@
-/*
- * html_clip.c - writes text to the clipboard (IFF FTXT/CHRS, unit 0)
+/**
+ * @file html_clip.c
+ * @brief Writes text to the clipboard (IFF FTXT/CHRS, unit 0).
  *
  * Plain clipboard.device I/O, no iffparse.library needed. Must be called
  * from a process/task that may wait (application context).
@@ -15,6 +16,13 @@
 
 #include "html_private.h"
 
+/**
+ * @brief Write data to the clipboard at the current offset (CMD_WRITE).
+ * @param io The open clipboard request.
+ * @param data The data.
+ * @param len Its length.
+ * @return TRUE if everything was written.
+ */
 static BOOL clip_write(struct IOClipReq *io, const void *data, ULONG len)
 {
     io->io_Command = CMD_WRITE;

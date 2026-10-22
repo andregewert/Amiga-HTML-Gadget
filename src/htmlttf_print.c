@@ -1,6 +1,6 @@
-/*
- * htmlttf_print.c - bitmap printing with the FreeType renderer, see
- * htmlttf_print.h
+/**
+ * @file htmlttf_print.c
+ * @brief Bitmap printing with the FreeType renderer, see htmlttf_print.h.
  *
  * Two copies of the layout: one in 1/96 inch (as html_print.c, so sizes
  * in HTML attributes come out as on paper and the page breaks are the
@@ -16,28 +16,49 @@
 #include "htmlttf_print.h"
 #include "html_print.h"
 
+/** A print job of tp_begin(). */
 struct TPrint {
-    struct TRender  r;              /* fonts in printer size */
-    struct HEnv     env;            /* layout in 1/96 inch */
-    void           *pool;
-    struct HLayout *lay;            /* 1/96 inch */
-    struct HLayout  slay;           /* printer pixels, + 1 item for the footer */
-    struct TImage **imgs;           /* the picture of each item of slay, or NULL */
-    long           *tops, npages, height;      /* page tops, page height (1/96 inch) */
-    long            dpi;
-    long            pw, ph;         /* sheet in printer pixels */
-    long            ml, mt, mb;     /* margins in printer pixels */
-    long            cw;             /* content width in printer pixels */
-    const char     *footer;
-    char            ftext[64];
+    struct TRender  r;              /**< fonts in printer size */
+    struct HEnv     env;            /**< layout in 1/96 inch */
+    void           *pool;           /**< memory of slay, imgs and tops */
+    struct HLayout *lay;            /**< layout in 1/96 inch */
+    struct HLayout  slay;           /**< the layout in printer pixels, + 1 item for the footer */
+    struct TImage **imgs;           /**< the picture of each item of slay, or NULL */
+    long           *tops;           /**< page tops (1/96 inch) */
+    long            npages;         /**< number of pages */
+    long            height;         /**< page height (1/96 inch) */
+    long            dpi;            /**< printer pixels per inch */
+    long            pw;             /**< sheet width in printer pixels */
+    long            ph;             /**< sheet height in printer pixels */
+    long            ml;             /**< left margin in printer pixels */
+    long            mt;             /**< top margin in printer pixels */
+    long            mb;             /**< bottom margin in printer pixels */
+    long            cw;             /**< content width in printer pixels */
+    const char     *footer;         /**< footer format, or NULL */
+    char            ftext[64];      /**< footer text of the page being rendered */
 };
 
-/* 1/96 inch -> printer pixels */
+/**
+ * @brief Convert 1/96 inch to printer pixels (rounded).
+ * @param p The job.
+ * @param v The value in 1/96 inch.
+ * @return The value in printer pixels.
+ */
 static long S(struct TPrint *p, long v)
 {
     return (v * p->dpi + (v < 0 ? -48 : 48)) / 96;
 }
 
+/**
+ * @brief HEnv.text_width of the 1/96 inch layout: measures with the fonts
+ *        in printer size and converts back.
+ * @param user The job.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return Width in 1/96 inch.
+ */
 static long text_width_cb(void *user, int font, int style, const char *s, long len)
 {
     struct TPrint *p = user;
@@ -147,6 +168,13 @@ void tp_end(struct TPrint *p)
     tr_free(p);
 }
 
+/**
+ * @brief Blend a pixel over another.
+ * @param d Destination pixel.
+ * @param s Source pixel.
+ * @param a Alpha 0..255.
+ * @return The opaque result.
+ */
 static tr_u32 blend(tr_u32 d, tr_u32 s, unsigned long a)
 {
     unsigned long r = ((s >> 16 & 255) * a + (d >> 16 & 255) * (255 - a)) / 255;
@@ -155,7 +183,13 @@ static tr_u32 blend(tr_u32 d, tr_u32 s, unsigned long a)
     return (tr_u32)(0xFF000000UL | r << 16 | g << 8 | b);
 }
 
-/* a picture into its box of item i, scaled while drawing */
+/**
+ * @brief Draw the picture of an item into its box, scaled while drawing
+ *        (nearest pixel), so it needs no copy in printer size.
+ * @param p The job.
+ * @param s The strip.
+ * @param i Index of the item in the printer layout.
+ */
 static void draw_image(struct TPrint *p, struct TStrip *s, long i)
 {
     struct HItem *it = &p->slay.items[i];
@@ -179,8 +213,19 @@ static void draw_image(struct TPrint *p, struct TStrip *s, long i)
     }
 }
 
-/* renders the rectangle (x, y, w, h) of 'lay' into buf (row pitch 'mod')
- * through a strip; dx/dy: document position of the rectangle         */
+/**
+ * @brief Render a rectangle of a layout into a buffer through a strip.
+ * @param p The job.
+ * @param lay The layout.
+ * @param dx Document x of the rectangle.
+ * @param dy Document y.
+ * @param w Width.
+ * @param h Height.
+ * @param[out] buf Gets the pixels 0x00RRGGBB.
+ * @param mod Row pitch of @p buf in pixels.
+ * @param images Draw the pictures of the job as well.
+ * @return 0 if there is no memory.
+ */
 static int render_part(struct TPrint *p, struct HLayout *lay, long dx, long dy, long w, long h,
                        tr_u32 *buf, long mod, int images)
 {

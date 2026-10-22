@@ -1,5 +1,6 @@
-/*
- * html_print.c - PostScript and PDF output of a document, see html_print.h
+/**
+ * @file html_print.c
+ * @brief PostScript and PDF output of a document, see html_print.h.
  *
  * Units: the layout runs in "pixels" of 1/96 inch (0.75 pt), so sizes in
  * HTML attributes (image sizes, table widths) come out as in a browser.
@@ -29,61 +30,76 @@
  */
 #include "html_print.h"
 
-#define PEN_TEXT        2           /* as in html_layout.c */
-#define PEN_BACKGROUND  7
-#define DEF_LINK        0x0000CCUL  /* links without <body link> */
-#define C_RULE          0x999999UL  /* shaded rules, frames, missing pictures */
-#define C_BORDER        0x767676UL  /* checkboxes, as html_check.c */
-#define C_FIELD         0xFFFFFFUL
-#define C_ACCENT        0x0969DAUL
-#define C_MARK          0xFFFFFFUL
+#define PEN_TEXT        2           /**< DrawInfo TEXTPEN, as in html_layout.c */
+#define PEN_BACKGROUND  7           /**< DrawInfo BACKGROUNDPEN */
+#define DEF_LINK        0x0000CCUL  /**< links without a link colour of the body */
+#define C_RULE          0x999999UL  /**< shaded rules, frames, missing pictures */
+#define C_BORDER        0x767676UL  /**< checkboxes, as html_check.c */
+#define C_FIELD         0xFFFFFFUL  /**< inside of an unchecked box */
+#define C_ACCENT        0x0969DAUL  /**< checked box, border of a checked radio button */
+#define C_MARK          0xFFFFFFUL  /**< the tick */
 
-/* fonts: family * 4 + bold * 2 + italic */
-enum { FAM_SANS, FAM_SERIF, FAM_MONO };
+/** Font families; a font is family * 4 + bold * 2 + italic. */
+enum {
+    FAM_SANS,                       /**< Helvetica */
+    FAM_SERIF,                      /**< Times */
+    FAM_MONO                        /**< Courier */
+};
+/** PostScript names of the fonts, indexed by family * 4 + bold * 2 + italic. */
 static const char *const font_names[12] = {
     "Helvetica", "Helvetica-Oblique", "Helvetica-Bold", "Helvetica-BoldOblique",
     "Times-Roman", "Times-Italic", "Times-Bold", "Times-BoldItalic",
     "Courier", "Courier-Oblique", "Courier-Bold", "Courier-BoldOblique"
 };
-/* ascender and descender of the families in 1/1000 em */
-static const short fam_asc[3] = { 718, 683, 629 }, fam_desc[3] = { 207, 217, 157 };
-/* the size levels 1..7 of the layout in 1/12 of the normal size (as htmlttf) */
+static const short fam_asc[3] = { 718, 683, 629 };    /**< ascender of the families in 1/1000 em */
+static const short fam_desc[3] = { 207, 217, 157 };   /**< descender of the families in 1/1000 em */
+/** The size levels 1..7 of the layout in 1/12 of the normal size (as htmlttf). */
 static const unsigned char level_f[7] = { 8, 10, 12, 14, 18, 24, 36 };
 
+/** Buffered output. */
 struct Out {
-    const struct HPrintOpts *o;
-    void  *pool;
-    long   pos;                     /* bytes written so far (PDF offsets) */
-    char   buf[512];
-    long   n;
+    const struct HPrintOpts *o;     /**< options with the write callback */
+    void  *pool;                    /**< memory of @c mem */
+    long   pos;                     /**< bytes written so far (PDF offsets) */
+    char   buf[512];                /**< output buffer */
+    long   n;                       /**< bytes in buf */
     /* PDF page contents are collected first (their length is needed) */
-    char  *mem;
-    long   memlen, memsize;
-    int    tomem, oom;
+    char  *mem;                     /**< collected output (PDF page contents) */
+    long   memlen;                  /**< bytes in mem */
+    long   memsize;                 /**< size of mem */
+    int    tomem;                   /**< collect into mem instead of writing */
+    int    oom;                     /**< collecting ran out of memory */
 };
 
+/** State of a print run. */
 struct Ctx {
-    struct Out      out;
-    const struct HPrintOpts *opt;
-    void          **imgs;           /* PDF: the pictures with an image object */
-    long            nimgs;
-    int             pdf14;          /* a soft mask was written: PDF 1.4 */
-    long           *lzwkey;         /* LZW hash table, allocated when needed */
-    short          *lzwcode;
-    struct HDoc    *doc;
-    struct HLayout *lay;
-    int             prop;           /* family of proportional text */
-    long            size10[HF_NUM]; /* font sizes in 1/10 pt */
-    long            top;            /* layout y of the page top */
-    long            px0, py0;       /* page origin in 1/100 pt: left, top of the content */
-    unsigned long   fill;           /* current fill colour, ~0 = unknown */
-    int             font;           /* current font, -1 = unknown */
-    long            fsize;
+    struct Out      out;            /**< the output */
+    const struct HPrintOpts *opt;   /**< the options */
+    void          **imgs;           /**< PDF: the pictures with an image object */
+    long            nimgs;          /**< number of them */
+    int             pdf14;          /**< a soft mask was written: PDF 1.4 */
+    long           *lzwkey;         /**< LZW hash table, allocated when needed */
+    short          *lzwcode;        /**< LZW codes of the hash table */
+    struct HDoc    *doc;            /**< the document */
+    struct HLayout *lay;            /**< its layout for the paper */
+    int             prop;           /**< family of proportional text */
+    long            size10[HF_NUM]; /**< font sizes in 1/10 pt */
+    long            top;            /**< layout y of the page top */
+    long            px0;            /**< page origin in 1/100 pt: left of the content */
+    long            py0;            /**< page origin in 1/100 pt: top of the content */
+    unsigned long   fill;           /**< current fill colour, ~0 = unknown */
+    int             font;           /**< current font, -1 = unknown */
+    long            fsize;          /**< current font size in 1/10 pt */
 };
 
 /*****************************************************************************/
 /* output                                                                    */
 
+/**
+ * @brief Write the buffer to the callback, or append it to the collected
+ *        output.
+ * @param w The output.
+ */
 static void flush(struct Out *w)
 {
     if (!w->n) return;
@@ -112,17 +128,20 @@ static void flush(struct Out *w)
     w->n = 0;
 }
 
+/** @brief Write a character. @param w The output. @param c The character. */
 static void putc_(struct Out *w, char c)
 {
     if (w->n == sizeof(w->buf)) flush(w);
     w->buf[w->n++] = c;
 }
 
+/** @brief Write a string. @param w The output. @param s The string. */
 static void puts_(struct Out *w, const char *s)
 {
     while (*s) putc_(w, *s++);
 }
 
+/** @brief Write a decimal number. @param w The output. @param v The number. */
 static void put_long(struct Out *w, long v)
 {
     char d[12];
@@ -133,7 +152,11 @@ static void put_long(struct Out *w, long v)
     while (i) putc_(w, d[--i]);
 }
 
-/* v in 1/100: "12.5" */
+/**
+ * @brief Write a number given in 1/100 with up to two decimals ("12.5").
+ * @param w The output.
+ * @param v The number in 1/100.
+ */
 static void put_fix(struct Out *w, long v)
 {
     long a;
@@ -147,14 +170,20 @@ static void put_fix(struct Out *w, long v)
     }
 }
 
+/** @brief Write a blank and a string. @param w The output. @param s The string. */
 static void put_sp(struct Out *w, const char *s)
 {
     putc_(w, ' ');
     puts_(w, s);
 }
 
-/* a string in PostScript / PDF syntax; bytes outside ISO-8859-1 text
- * become '?'                                                          */
+/**
+ * @brief Write a string in PostScript/PDF syntax; control characters
+ *        become '?', bytes from 128 octal escapes.
+ * @param w The output.
+ * @param s The text.
+ * @param len Its length.
+ */
 static void put_string(struct Out *w, const char *s, long len)
 {
     putc_(w, '(');
@@ -177,6 +206,13 @@ static void put_string(struct Out *w, const char *s, long len)
 /*****************************************************************************/
 /* metrics                                                                   */
 
+/**
+ * @brief Width table of a font (Helvetica oblique has the upright widths).
+ * @param fam FAM_SANS or FAM_SERIF.
+ * @param bold Bold.
+ * @param italic Italic.
+ * @return The table of hp_w_*.
+ */
 static const unsigned short *width_table(int fam, int bold, int italic)
 {
     if (fam == FAM_SANS) return bold ? hp_w_helvetica_bold : hp_w_helvetica;
@@ -184,12 +220,25 @@ static const unsigned short *width_table(int fam, int bold, int italic)
     return italic ? hp_w_times_italic : hp_w_times_roman;
 }
 
+/**
+ * @brief Family of a font index.
+ * @param c The print run.
+ * @param font Font index.
+ * @return FAM_MONO for the fixed fonts, else the proportional family.
+ */
 static int family(struct Ctx *c, int font)
 {
     return font >= 7 ? FAM_MONO : c->prop;
 }
 
-/* width of the string in 1/1000 em */
+/**
+ * @brief Width of a string in 1/1000 em (Courier: 600 throughout).
+ * @param fam The family.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return The width.
+ */
 static long em_width(int fam, int style, const char *s, long len)
 {
     const unsigned short *t;
@@ -203,6 +252,15 @@ static long em_width(int fam, int style, const char *s, long len)
     return w;
 }
 
+/**
+ * @brief HEnv.text_width of the print layout, in pixels of 1/96 inch.
+ * @param user The print run.
+ * @param font Font index.
+ * @param style Soft style.
+ * @param s The text.
+ * @param len Its length.
+ * @return The width.
+ */
 static long text_width_cb(void *user, int font, int style, const char *s, long len)
 {
     struct Ctx *c = user;
@@ -214,10 +272,12 @@ static long text_width_cb(void *user, int font, int style, const char *s, long l
 /*****************************************************************************/
 /* drawing primitives (the same operators in PS and PDF)                     */
 
-/* layout pixels -> 1/100 pt on the page */
+/** @brief Layout x to 1/100 pt on the page. @param c The print run. @param x Layout x. @return Page x. */
 static long X(struct Ctx *c, long x) { return c->px0 + x * 75; }
+/** @brief Layout y to 1/100 pt on the page (upwards). @param c The print run. @param y Layout y. @return Page y. */
 static long Y(struct Ctx *c, long y) { return c->py0 - (y - c->top) * 75; }
 
+/** @brief Write a coordinate pair in 1/100 pt. @param w The output. @param x X. @param y Y. */
 static void put_xy(struct Out *w, long x, long y)
 {
     put_fix(w, x);
@@ -225,7 +285,7 @@ static void put_xy(struct Out *w, long x, long y)
     put_fix(w, y);
 }
 
-/* 0..255 -> "0.537" */
+/** @brief Write a colour component 0..255 as 0..1 ("0.537"). @param w The output. @param v The component. */
 static void put_comp(struct Out *w, unsigned long v)
 {
     long k = (long)(v * 1000 + 127) / 255;
@@ -241,6 +301,12 @@ static void put_comp(struct Out *w, unsigned long v)
     }
 }
 
+/**
+ * @brief Write an RGB colour with its operator.
+ * @param w The output.
+ * @param rgb The colour 0xRRGGBB.
+ * @param op "rg" (fill) or "RG" (stroke).
+ */
 static void put_rgb(struct Out *w, unsigned long rgb, const char *op)
 {
     put_comp(w, rgb >> 16 & 255); putc_(w, ' ');
@@ -250,6 +316,7 @@ static void put_rgb(struct Out *w, unsigned long rgb, const char *op)
     putc_(w, '\n');
 }
 
+/** @brief Set the fill colour unless it is set already. @param c The print run. @param rgb The colour. */
 static void fill_colour(struct Ctx *c, unsigned long rgb)
 {
     if (rgb == c->fill) return;
@@ -257,7 +324,15 @@ static void fill_colour(struct Ctx *c, unsigned long rgb)
     put_rgb(&c->out, rgb, "rg");
 }
 
-/* rectangle in layout pixels, filled */
+/**
+ * @brief Fill a rectangle given in layout pixels.
+ * @param c The print run.
+ * @param x Left.
+ * @param y Top.
+ * @param w Width.
+ * @param h Height.
+ * @param rgb Colour.
+ */
 static void fill_rect(struct Ctx *c, long x, long y, long w, long h, unsigned long rgb)
 {
     struct Out *o = &c->out;
@@ -269,7 +344,15 @@ static void fill_rect(struct Ctx *c, long x, long y, long w, long h, unsigned lo
     puts_(o, " re f\n");
 }
 
-/* rectangle in 1/100 pt, filled */
+/**
+ * @brief Fill a rectangle given in 1/100 pt on the page.
+ * @param c The print run.
+ * @param x Left.
+ * @param y Bottom.
+ * @param w Width.
+ * @param h Height.
+ * @param rgb Colour.
+ */
 static void fill_pt(struct Ctx *c, long x, long y, long w, long h, unsigned long rgb)
 {
     struct Out *o = &c->out;
@@ -281,14 +364,27 @@ static void fill_pt(struct Ctx *c, long x, long y, long w, long h, unsigned long
     puts_(o, " re f\n");
 }
 
-/* the stroke colour; in PostScript RG and rg are both setrgbcolor, so
- * the fill colour is unknown afterwards                               */
+/**
+ * @brief Set the stroke colour; in PostScript RG and rg are both
+ *        setrgbcolor, so the fill colour is unknown afterwards.
+ * @param c The print run.
+ * @param rgb The colour.
+ */
 static void stroke_colour(struct Ctx *c, unsigned long rgb)
 {
     put_rgb(&c->out, rgb, "RG");
     if (c->opt->format != HP_PDF) c->fill = ~0UL;
 }
 
+/**
+ * @brief Stroke a rectangle given in layout pixels (0.5 pt line inside).
+ * @param c The print run.
+ * @param x Left.
+ * @param y Top.
+ * @param w Width.
+ * @param h Height.
+ * @param rgb Colour.
+ */
 static void stroke_rect(struct Ctx *c, long x, long y, long w, long h, unsigned long rgb)
 {
     struct Out *o = &c->out;
@@ -301,9 +397,21 @@ static void stroke_rect(struct Ctx *c, long x, long y, long w, long h, unsigned 
     puts_(o, " re S\n");
 }
 
+/** @brief Start a path. @param o The output. @param x X in 1/100 pt. @param y Y. */
 static void move_to(struct Out *o, long x, long y) { put_xy(o, x, y); puts_(o, " m\n"); }
+/** @brief Add a line to the path. @param o The output. @param x X in 1/100 pt. @param y Y. */
 static void line_to(struct Out *o, long x, long y) { put_xy(o, x, y); puts_(o, " l\n"); }
 
+/**
+ * @brief Add a Bezier curve to the path (1/100 pt).
+ * @param o The output.
+ * @param x1 First control point x.
+ * @param y1 First control point y.
+ * @param x2 Second control point x.
+ * @param y2 Second control point y.
+ * @param x3 End x.
+ * @param y3 End y.
+ */
 static void curve_to(struct Out *o, long x1, long y1, long x2, long y2, long x3, long y3)
 {
     put_xy(o, x1, y1); putc_(o, ' ');
@@ -311,7 +419,15 @@ static void curve_to(struct Out *o, long x1, long y1, long x2, long y2, long x3,
     put_xy(o, x3, y3); puts_(o, " c\n");
 }
 
-/* closed path of a rectangle with rounded corners, 1/100 pt; r = 0: square */
+/**
+ * @brief Closed path of a rectangle with rounded corners (1/100 pt).
+ * @param o The output.
+ * @param x0 Left.
+ * @param y0 Bottom.
+ * @param x1 Right.
+ * @param y1 Top.
+ * @param r Corner radius, 0 = square corners.
+ */
 static void rrect_path(struct Out *o, long x0, long y0, long x1, long y1, long r)
 {
     long k = r * 55 / 100;          /* bezier approximation of a quarter circle */
@@ -327,7 +443,14 @@ static void rrect_path(struct Out *o, long x0, long y0, long x1, long y1, long r
     puts_(o, "h\n");
 }
 
-/* filled circle: centre and radius in 1/100 pt */
+/**
+ * @brief Fill a circle (1/100 pt).
+ * @param c The print run.
+ * @param cx Centre x.
+ * @param cy Centre y.
+ * @param r Radius.
+ * @param rgb Colour.
+ */
 static void circle(struct Ctx *c, long cx, long cy, long r, unsigned long rgb)
 {
     fill_colour(c, rgb);
@@ -335,6 +458,12 @@ static void circle(struct Ctx *c, long cx, long cy, long r, unsigned long rgb)
     puts_(&c->out, "f\n");
 }
 
+/**
+ * @brief Select a font unless it is selected already.
+ * @param c The print run.
+ * @param font Font number (family * 4 + bold * 2 + italic).
+ * @param size10 Size in 1/10 pt.
+ */
 static void set_font(struct Ctx *c, int font, long size10)
 {
     struct Out *o = &c->out;
@@ -351,6 +480,13 @@ static void set_font(struct Ctx *c, int font, long size10)
 /*****************************************************************************/
 /* items                                                                     */
 
+/**
+ * @brief Resolve a colour of the layout for paper: links in the link
+ *        colour, pens as black on white.
+ * @param c The print run.
+ * @param col The colour.
+ * @return 0xRRGGBB.
+ */
 static unsigned long colour(struct Ctx *c, unsigned long col)
 {
     if (col == COL_LINK) return c->doc->link != COL_NONE ? c->doc->link : DEF_LINK;
@@ -359,11 +495,17 @@ static unsigned long colour(struct Ctx *c, unsigned long col)
     return 0x000000;
 }
 
+/** @brief Font number of a text item. @param c The print run. @param it The item. @return family * 4 + bold * 2 + italic. */
 static int font_id(struct Ctx *c, struct HItem *it)
 {
     return family(c, it->font) * 4 + ((it->style & HS_BOLD) ? 2 : 0) + ((it->style & HS_ITALIC) ? 1 : 0);
 }
 
+/**
+ * @brief Draw a text item with underline and strike-through.
+ * @param c The print run.
+ * @param i Index of the item.
+ */
 static void draw_text(struct Ctx *c, long i)
 {
     struct HItem *it = &c->lay->items[i];
@@ -388,6 +530,7 @@ static void draw_text(struct Ctx *c, long i)
         fill_pt(c, bx, by + size10 * 28 / 10, X(c, it->x + it->w) - bx, thick, rgb);
 }
 
+/** @brief Draw a list bullet. @param c The print run. @param it The item. */
 static void draw_bullet(struct Ctx *c, struct HItem *it)
 {
     long s = it->w * 75, x = X(c, it->x), y = Y(c, it->y + it->w);
@@ -403,7 +546,7 @@ static void draw_bullet(struct Ctx *c, struct HItem *it)
     } else circle(c, x + s / 2, y + s / 2, s / 2, rgb);
 }
 
-/* checkbox and radio button, the shapes of html_check.c */
+/** @brief Draw a checkbox or radio button with the shapes of html_check.c. @param c The print run. @param it The item. */
 static void draw_check(struct Ctx *c, struct HItem *it)
 {
     struct Out *o = &c->out;
@@ -439,6 +582,7 @@ static void draw_check(struct Ctx *c, struct HItem *it)
     }
 }
 
+/** @brief Write a byte as two hex digits. @param w The output. @param v The byte. */
 static void put_hex(struct Out *w, unsigned v)
 {
     static const char hex[] = "0123456789ABCDEF";
@@ -449,20 +593,30 @@ static void put_hex(struct Out *w, unsigned v)
 /*****************************************************************************/
 /* compression: LZW (PDF and PostScript level 2), ASCII85 (PostScript)       */
 
-#define LZW_HSIZE 5021              /* prime, > 4096 / 0.8 */
+#define LZW_HSIZE 5021              /**< prime, > 4096 / 0.8 */
 
+/** State of the LZW and ASCII85 encoder. */
 struct Enc {
-    struct Out   *w;
-    int           a85;              /* bytes go through ASCII85 */
-    unsigned long tuple;
-    int           tn, col;
-    long         *key;
-    short        *code;
-    unsigned long bits;
-    int           nbits, width;
-    long          next, prefix;
+    struct Out   *w;                /**< the output */
+    int           a85;              /**< bytes go through ASCII85 */
+    unsigned long tuple;            /**< ASCII85: bytes of the current group */
+    int           tn;               /**< ASCII85: number of them */
+    int           col;              /**< ASCII85: column of the output line */
+    long         *key;              /**< LZW hash table: prefix << 8 | byte, -1 = free */
+    short        *code;             /**< LZW hash table: code of each key */
+    unsigned long bits;             /**< LZW: bits not written yet */
+    int           nbits;            /**< LZW: number of them */
+    int           width;            /**< LZW: code width 9..12 */
+    long          next;             /**< LZW: next free code */
+    long          prefix;           /**< LZW: code of the current string, -1 = none */
 };
 
+/**
+ * @brief Write a group of ASCII85 ("z" for four zero bytes), with a line
+ *        break after 75 columns.
+ * @param e The encoder.
+ * @param n Bytes in the group (1..4).
+ */
 static void a85_group(struct Enc *e, int n)
 {
     char d[5];
@@ -482,6 +636,7 @@ static void a85_group(struct Enc *e, int n)
     e->tn = 0;
 }
 
+/** @brief Write a byte, through ASCII85 if it is on. @param e The encoder. @param c The byte. */
 static void enc_byte(struct Enc *e, unsigned c)
 {
     if (!e->a85) { putc_(e->w, (char)c); return; }
@@ -489,6 +644,7 @@ static void enc_byte(struct Enc *e, unsigned c)
     if (++e->tn == 4) a85_group(e, 4);
 }
 
+/** @brief Write the last ASCII85 group and the end mark "~>". @param e The encoder. */
 static void a85_end(struct Enc *e)
 {
     int n = e->tn;
@@ -499,6 +655,7 @@ static void a85_end(struct Enc *e)
     puts_(e->w, "~>\n");
 }
 
+/** @brief Write an LZW code in the current width. @param e The encoder. @param code The code. */
 static void lzw_put(struct Enc *e, long code)
 {
     e->bits = (e->bits << e->width | (unsigned long)code) & 0xFFFFFFUL;
@@ -509,6 +666,7 @@ static void lzw_put(struct Enc *e, long code)
     }
 }
 
+/** @brief Empty the LZW table (width 9, next code 258). @param e The encoder. */
 static void lzw_reset(struct Enc *e)
 {
     long i;
@@ -517,9 +675,18 @@ static void lzw_reset(struct Enc *e)
     e->next = 258;
 }
 
-/* the encoder of LZWDecode with EarlyChange 1: the decoder adds a code
- * one step later than the encoder, so the width grows when the next
- * code no longer fits                                                  */
+/**
+ * @brief Start LZW encoding, as LZWDecode with EarlyChange 1 expects it.
+ *
+ * The decoder adds a code one step later than the encoder, so the width
+ * grows when the next code no longer fits. The hash table is allocated on
+ * first use and kept in the print run.
+ *
+ * @param c The print run.
+ * @param[out] e The encoder.
+ * @param a85 Write through ASCII85 (PostScript).
+ * @return 0 if there is no memory.
+ */
 static int lzw_begin(struct Ctx *c, struct Enc *e, int a85)
 {
     if (!c->lzwkey) {
@@ -541,6 +708,7 @@ static int lzw_begin(struct Ctx *c, struct Enc *e, int a85)
     return 1;
 }
 
+/** @brief Encode a byte. @param e The encoder. @param ch The byte. */
 static void lzw_byte(struct Enc *e, unsigned ch)
 {
     long k, h;
@@ -563,6 +731,7 @@ static void lzw_byte(struct Enc *e, unsigned ch)
     e->prefix = ch;
 }
 
+/** @brief Finish LZW encoding (and ASCII85). @param e The encoder. */
 static void lzw_end(struct Enc *e)
 {
     if (e->prefix >= 0) {
@@ -574,9 +743,20 @@ static void lzw_end(struct Enc *e)
     if (e->a85) a85_end(e);
 }
 
-/* JPEG files written as they are: size and components from the frame
- * header. 1 or 3 components (grey, YCbCr), 8 bit, baseline or
- * extended (SOF0/1), progressive (SOF2) only if allowed.             */
+/**
+ * @brief Read size and components of a JPEG file from its frame header.
+ *
+ * Accepted: 1 or 3 components (grey, YCbCr), 8 bit, baseline or extended
+ * (SOF0/1), progressive (SOF2) only if allowed.
+ *
+ * @param d The file's bytes (NULL is allowed).
+ * @param len Their length.
+ * @param progressive_ok Accept progressive JPEGs (PDF, not PostScript level 2).
+ * @param[out] w Gets the width.
+ * @param[out] h Gets the height.
+ * @param[out] comps Gets the number of components.
+ * @return Non-zero if the file can be passed on as it is.
+ */
 static int jpeg_info(const unsigned char *d, long len, int progressive_ok, long *w, long *h, int *comps)
 {
     long i = 2, seg;
@@ -604,7 +784,13 @@ static int jpeg_info(const unsigned char *d, long len, int progressive_ok, long 
     return 0;
 }
 
-/* the picture of an item from the callback; FALSE if not there */
+/**
+ * @brief Get the pixels of a picture from the callback.
+ * @param c The print run.
+ * @param img The picture (HNode.img).
+ * @param[out] pi Gets the pixels.
+ * @return FALSE if they are not there.
+ */
 static int get_image(struct Ctx *c, void *img, struct HPrintImage *pi)
 {
     const struct HPrintOpts *o = c->opt;
@@ -622,14 +808,25 @@ static int get_image(struct Ctx *c, void *img, struct HPrintImage *pi)
     return 1;
 }
 
-/* a pixel composed onto white, byte k (0 = red) */
+/**
+ * @brief A colour byte of a pixel composed onto white.
+ * @param v The pixel 0xAARRGGBB.
+ * @param k The byte: 0 red, 1 green, 2 blue.
+ * @return The byte.
+ */
 static unsigned on_white(unsigned long v, int k)
 {
     unsigned a = (unsigned)(v >> 24) & 255, white = 255 * (255 - a) + 127;
     return (((unsigned)(v >> (16 - 8 * k)) & 255) * a + white) / 255;
 }
 
-/* the largest box of a picture in the layout (pixels of 1/96 inch) */
+/**
+ * @brief The largest box of a picture in the layout.
+ * @param c The print run.
+ * @param img The picture.
+ * @param[out] bw Gets the width (pixels of 1/96 inch).
+ * @param[out] bh Gets the height.
+ */
 static void image_box(struct Ctx *c, void *img, long *bw, long *bh)
 {
     long i;
@@ -643,11 +840,22 @@ static void image_box(struct Ctx *c, void *img, long *bw, long *bh)
     }
 }
 
-/* Pictures with more pixels per inch on paper than HPrintOpts.image_dpi
- * are scaled down to it (area average, alpha weighted); the copy comes
- * from the pool and is freed with shrink_free(). FALSE: as it is.      */
-struct Small { unsigned long *pix; long size; };
+/** A picture scaled down by shrink_image(). */
+struct Small {
+    unsigned long *pix;             /**< the scaled pixels, or NULL */
+    long           size;            /**< their size in bytes */
+};
 
+/**
+ * @brief Scale a picture down that has more pixels per inch on paper than
+ *        HPrintOpts.image_dpi (area average, alpha weighted).
+ * @param c The print run.
+ * @param[in,out] pi The pixels; replaced by the copy.
+ * @param bw Width of its box (1/96 inch).
+ * @param bh Height of its box.
+ * @param[out] sm Gets the copy (from the pool, free with shrink_free()).
+ * @return FALSE if the picture stays as it is.
+ */
 static int shrink_image(struct Ctx *c, struct HPrintImage *pi, long bw, long bh, struct Small *sm)
 {
     long dpi = c->opt->image_dpi, tw, th, nw, nh, x, y;
@@ -693,21 +901,30 @@ static int shrink_image(struct Ctx *c, struct HPrintImage *pi, long bw, long bh,
     return 1;
 }
 
+/** @brief Free the copy of shrink_image(). @param c The print run. @param sm The copy. */
 static void shrink_free(struct Ctx *c, struct Small *sm)
 {
     if (sm->pix) hsys_free(c->out.pool, sm->pix, sm->size);
     sm->pix = 0;
 }
 
-/* a JPEG file is passed on as it is unless it has more pixels than the
- * limit of HPrintOpts.image_dpi allows for the box                     */
+/**
+ * @brief May a JPEG file be passed on as it is, i.e. has it no more pixels
+ *        than HPrintOpts.image_dpi allows for its box?
+ * @param c The print run.
+ * @param jw Width of the JPEG.
+ * @param jh Height of the JPEG.
+ * @param bw Width of the box (1/96 inch).
+ * @param bh Height of the box.
+ * @return Non-zero if it fits.
+ */
 static int jpeg_fits(struct Ctx *c, long jw, long jh, long bw, long bh)
 {
     long dpi = c->opt->image_dpi;
     return dpi <= 0 || bw <= 0 || bh <= 0 || (jw <= (bw * dpi + 95) / 96 && jh <= (bh * dpi + 95) / 96);
 }
 
-/* index of a picture with a PDF image object, -1 if none */
+/** @brief Index of a picture with a PDF image object. @param c The print run. @param img The picture. @return The index, -1 if none. */
 static long pdf_image(struct Ctx *c, void *img)
 {
     long k;
@@ -716,7 +933,14 @@ static long pdf_image(struct Ctx *c, void *img)
     return -1;
 }
 
-/* a picture in the box of the item; FALSE if its pixels are not there */
+/**
+ * @brief Draw a picture into the box of its item: in PDF the image object,
+ *        in PostScript the JPEG file (level 2), LZW in ASCII85 (level 2)
+ *        or hex (level 1), composed onto white.
+ * @param c The print run.
+ * @param it The item.
+ * @return FALSE if the pixels are not there.
+ */
 static int draw_image(struct Ctx *c, struct HItem *it)
 {
     const struct HPrintOpts *o = c->opt;
@@ -796,6 +1020,12 @@ static int draw_image(struct Ctx *c, struct HItem *it)
     return 1;
 }
 
+/**
+ * @brief Draw an item; a picture without pixels becomes a frame.
+ * @param c The print run.
+ * @param i Index of the item.
+ * @param opt The options.
+ */
 static void draw_item(struct Ctx *c, long i, const struct HPrintOpts *opt)
 {
     struct HItem *it = &c->lay->items[i];
@@ -830,9 +1060,19 @@ static void draw_item(struct Ctx *c, long i, const struct HPrintOpts *opt)
 /*****************************************************************************/
 /* pages                                                                     */
 
-struct Span { long a, b; int head; };    /* head: a line of a heading */
+/** Vertical span of items that must not be cut by a page break. */
+struct Span {
+    long a;                         /**< top */
+    long b;                         /**< bottom (exclusive) */
+    int  head;                      /**< a line of a heading */
+};
 
-/* heap sort of the spans by their start */
+/**
+ * @brief Heap sort step: sift a span down by its start.
+ * @param s The spans.
+ * @param i The span to sift.
+ * @param n Number of spans in the heap.
+ */
 static void sift(struct Span *s, long i, long n)
 {
     for (;;) {
@@ -846,6 +1086,7 @@ static void sift(struct Span *s, long i, long n)
     }
 }
 
+/** @brief Sort spans by their start (heap sort). @param s The spans. @param n Their number. */
 static void sort_spans(struct Span *s, long n)
 {
     long i;
@@ -856,22 +1097,19 @@ static void sort_spans(struct Span *s, long n)
     }
 }
 
+/** @brief Must an item not be cut by a page break? @param it The item. @return Non-zero if so. */
 static int atomic(struct HItem *it)
 {
     return it->type == IT_TEXT || it->type == IT_IMAGE || it->type == IT_HRULE ||
            it->type == IT_BULLET || it->type == IT_CHECK;
 }
 
-/* a heading line: bold text bigger than normal */
+/** @brief Is an item a line of a heading (bold text bigger than normal)? @param it The item. @return Non-zero if so. */
 static int heading(struct HItem *it)
 {
     return it->type == IT_TEXT && it->font < 7 && it->font % 7 + 1 > 3 && (it->style & HS_BOLD);
 }
 
-/* Page tops in layout pixels; *count gets the number of pages. The
- * spans of the items that must not be cut are merged; a page ends at
- * the start of the span that reaches over its bottom, or before a
- * heading right above it (a heading stays with its text).           */
 long *html_print_paginate(struct HLayout *lay, void *pool, long height, long *count)
 {
     struct Span *s;
@@ -917,7 +1155,6 @@ long *html_print_paginate(struct HLayout *lay, void *pool, long height, long *co
     return tops;
 }
 
-/* footer text with %p and %n replaced */
 unsigned long html_print_generation(void)
 {
     static unsigned long gen = 0x80000000UL;
@@ -942,6 +1179,16 @@ long html_print_footer(char *buf, long size, const char *fmt, long page, long pa
     return n;
 }
 
+/**
+ * @brief Draw a page: background, the items of the page (lines that
+ *        reach over the bottom go to the next page) and the footer.
+ * @param c The print run.
+ * @param o The options.
+ * @param top Layout y of the page top.
+ * @param bottom Layout y of the page bottom.
+ * @param page Page number.
+ * @param pages Number of pages.
+ */
 static void draw_page(struct Ctx *c, const struct HPrintOpts *o, long top, long bottom, long page, long pages)
 {
     struct HLayout *lay = c->lay;
@@ -992,10 +1239,14 @@ static void draw_page(struct Ctx *c, const struct HPrintOpts *o, long top, long 
 /*****************************************************************************/
 /* file formats                                                              */
 
+/** Start of the PostScript prolog: the ISO-8859-1 encoding vector, whose
+ *  glyph names follow. */
 static const char ps_prolog[] =
     "/HPEnc 256 array def 0 1 255 {HPEnc exch /.notdef put} for\n"
     "HPEnc 32 [";
 
+/** Rest of the prolog: re-encoding of the fonts and procedures with the
+ *  names of the PDF operators, so pages are the same text in both formats. */
 static const char ps_procs[] =
     "] putinterval\n"
     "/HPRe {findfont dup length dict begin {1 index /FID ne {def} {pop pop} ifelse} forall\n"
@@ -1009,6 +1260,16 @@ static const char ps_procs[] =
     "/BT {} def /ET {} def /Td {moveto} bind def /Tj {show} bind def\n"
     "/Tf {exch findfont exch scalefont setfont} bind def\n";
 
+/**
+ * @brief Write the document as PostScript (DSC comments, prolog, pages).
+ * @param c The print run.
+ * @param o The options.
+ * @param tops Page tops.
+ * @param np Number of pages.
+ * @param height Page height in layout pixels.
+ * @param first First page to write.
+ * @param last Last page to write.
+ */
 static void write_ps(struct Ctx *c, const struct HPrintOpts *o, long *tops, long np, long height,
                      long first, long last)
 {
@@ -1062,6 +1323,12 @@ static void write_ps(struct Ctx *c, const struct HPrintOpts *o, long *tops, long
     puts_(w, "%%Trailer\n%%EOF\n");
 }
 
+/**
+ * @brief Start a PDF object: note its file offset.
+ * @param w The output.
+ * @param[out] offs Offsets of the objects.
+ * @param num The object number.
+ */
 static void pdf_obj(struct Out *w, long *offs, long num)
 {
     flush(w);
@@ -1070,7 +1337,7 @@ static void pdf_obj(struct Out *w, long *offs, long num)
     puts_(w, " 0 obj\n");
 }
 
-/* the pictures of the layout, each once */
+/** @brief Collect the pictures of the layout, each once (c->imgs). @param c The print run. */
 static void collect_images(struct Ctx *c)
 {
     struct HLayout *lay = c->lay;
@@ -1085,7 +1352,12 @@ static void collect_images(struct Ctx *c)
     }
 }
 
-/* the stream of an image object, its length as object num + 1 */
+/**
+ * @brief Start the stream of an object; its length is object num + 1.
+ * @param w The output.
+ * @param num The object number.
+ * @param[out] start Gets the offset of the data.
+ */
 static void pdf_stream_begin(struct Out *w, long num, long *start)
 {
     puts_(w, " /Length ");
@@ -1095,6 +1367,13 @@ static void pdf_stream_begin(struct Out *w, long num, long *start)
     *start = w->pos;
 }
 
+/**
+ * @brief End a stream and write its length as object num + 1.
+ * @param w The output.
+ * @param[out] offs Offsets of the objects.
+ * @param num The object number of the stream.
+ * @param start Offset of the data.
+ */
 static void pdf_stream_end(struct Out *w, long *offs, long num, long start)
 {
     long len;
@@ -1106,8 +1385,13 @@ static void pdf_stream_end(struct Out *w, long *offs, long num, long start)
     puts_(w, "\nendobj\n");
 }
 
-/* rows with PNG predictors (per row the best of None, Sub and Up), LZW:
- * 'bpp' bytes per pixel, 3 = RGB, 1 = the alpha channel               */
+/**
+ * @brief Write the rows of a picture with PNG predictors (per row the best
+ *        of None, Sub and Up), LZW compressed.
+ * @param c The print run.
+ * @param pi The pixels.
+ * @param bpp Bytes per pixel: 3 = RGB, 1 = the alpha channel.
+ */
 static void pdf_lzw_rows(struct Ctx *c, const struct HPrintImage *pi, int bpp)
 {
     struct Enc e;
@@ -1147,9 +1431,16 @@ static void pdf_lzw_rows(struct Ctx *c, const struct HPrintImage *pi, int bpp)
     lzw_end(&e);
 }
 
-/* Image object 'num' with its length num + 1, and its soft mask num + 2
- * (length num + 3) if the picture is not opaque. JPEG files are written
- * as they are. FALSE if the pixels are not available.                */
+/**
+ * @brief Write image object num (length num + 1) and its soft mask num + 2
+ *        (length num + 3) if the picture is not opaque; JPEG files are
+ *        written as they are.
+ * @param c The print run.
+ * @param[out] offs Offsets of the objects.
+ * @param num The object number.
+ * @param img The picture.
+ * @return FALSE if the pixels are not available.
+ */
 static int pdf_image_obj(struct Ctx *c, long *offs, long num, void *img)
 {
     const struct HPrintOpts *o = c->opt;
@@ -1215,6 +1506,18 @@ static int pdf_image_obj(struct Ctx *c, long *offs, long num, void *img)
     return 1;
 }
 
+/**
+ * @brief Write the document as PDF 1.3 (1.4 with soft masks): pictures
+ *        first, then catalog, pages, info, fonts, page contents and the
+ *        cross reference table.
+ * @param c The print run.
+ * @param o The options.
+ * @param tops Page tops.
+ * @param np Number of pages.
+ * @param height Page height in layout pixels.
+ * @param first First page to write.
+ * @param last Last page to write.
+ */
 static void write_pdf(struct Ctx *c, const struct HPrintOpts *o, long *tops, long np, long height,
                       long first, long last)
 {

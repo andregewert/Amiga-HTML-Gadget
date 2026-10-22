@@ -1,5 +1,6 @@
-/*
- * html_select.c - text selection on the laid out document
+/**
+ * @file html_select.c
+ * @brief Text selection on the laid out document.
  *
  * Positions are (item, character). Items are in reading order except for
  * list markers, which are flagged IF_NOSEL and never selected.
@@ -9,6 +10,11 @@
  */
 #include "html_core.h"
 
+/**
+ * @brief Can an item be selected (text that is not a list marker)?
+ * @param it The item.
+ * @return Non-zero if it can.
+ */
 static int selectable(struct HItem *it)
 {
     return it->type == IT_TEXT && !(it->flags & IF_NOSEL) && it->len > 0;
@@ -21,7 +27,13 @@ long html_char_x(struct HEnv *env, struct HItem *it, long ch)
     return env->text_width(env->user, it->font, it->style & 7, it->s, ch);
 }
 
-/* character in item nearest to document x */
+/**
+ * @brief Character in a text item nearest to a document x.
+ * @param env Fonts.
+ * @param it The item.
+ * @param x Document x.
+ * @return Character offset 0..len.
+ */
 static long char_at(struct HEnv *env, struct HItem *it, long x)
 {
     long k, prev = 0;

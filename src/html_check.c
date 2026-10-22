@@ -1,5 +1,6 @@
-/*
- * html_check.c - read-only checkboxes and radio buttons (IT_CHECK)
+/**
+ * @file html_check.c
+ * @brief Read-only checkboxes and radio buttons (IT_CHECK).
  *
  * Unchecked: white square with a grey border and rounded corners;
  * checked: filled with the accent colour, a white tick on top. Radio
@@ -16,29 +17,47 @@
  */
 #include "html_core.h"
 
-#define U        8                  /* units per pixel */
-#define MAXSIZE  128                /* keeps all products in 32 bit */
+#define U        8                  /**< units per pixel */
+#define MAXSIZE  128                /**< keeps all products in 32 bit */
 
-#define C_BORDER 0x767676UL         /* 4.5:1 on white */
-#define C_FIELD  0xFFFFFFUL
-#define C_ACCENT 0x0969DAUL
-#define C_MARK   0xFFFFFFUL
+#define C_BORDER 0x767676UL         /**< 4.5:1 on white */
+#define C_FIELD  0xFFFFFFUL         /**< inside of an unchecked box */
+#define C_ACCENT 0x0969DAUL         /**< checked box, border of a checked radio button */
+#define C_MARK   0xFFFFFFUL         /**< the tick */
 
-enum { SH_RRECT, SH_CIRCLE, SH_TICK };
+/** Kinds of shapes. */
+enum {
+    SH_RRECT,                       /**< rounded rectangle */
+    SH_CIRCLE,                      /**< circle */
+    SH_TICK                         /**< tick (struct Tick) */
+};
 
+/** One layer of the painting. */
 struct Shape {
-    int           kind;
-    long          inset;            /* units */
-    long          r;                /* corner radius / circle radius, units */
-    unsigned long rgb;
+    int           kind;             /**< SH_* */
+    long          inset;            /**< inset from the square, units */
+    long          r;                /**< corner radius / circle radius, units */
+    unsigned long rgb;              /**< colour 0xRRGGBB */
 };
 
+/** The tick: two strokes a-b and b-c, in units. */
 struct Tick {
-    long ax, ay, bx, by, cx, cy;    /* the two strokes a-b and b-c */
-    long len1, len2;                /* their lengths */
-    long half;                      /* half the stroke width */
+    long ax;                        /**< start x */
+    long ay;                        /**< start y */
+    long bx;                        /**< corner x */
+    long by;                        /**< corner y */
+    long cx;                        /**< end x */
+    long cy;                        /**< end y */
+    long len1;                      /**< length of a-b */
+    long len2;                      /**< length of b-c */
+    long half;                      /**< half the stroke width */
 };
 
+/**
+ * @brief Integer square root.
+ * @param v The value (not negative).
+ * @return floor(sqrt(v)).
+ */
 static long isqrt(long v)
 {
     long r = 0, bit = 1L << 30;
@@ -51,9 +70,18 @@ static long isqrt(long v)
     return r;
 }
 
+/** @brief Absolute value. @param v The value. @return |v|. */
 static long absl(long v) { return v < 0 ? -v : v; }
 
-/* inside the rounded rectangle size x size, inset 'in', corner radius r */
+/**
+ * @brief Is a point inside a rounded rectangle?
+ * @param x Point x, units.
+ * @param y Point y, units.
+ * @param size Size of the square, units.
+ * @param in Inset of the rectangle from the square.
+ * @param r Corner radius.
+ * @return Non-zero if it is inside.
+ */
 static int in_rrect(long x, long y, long size, long in, long r)
 {
     long x0 = in, y0 = in, x1 = size - in, y1 = size - in, cx, cy;
@@ -63,13 +91,32 @@ static int in_rrect(long x, long y, long size, long in, long r)
     return (x - cx) * (x - cx) + (y - cy) * (y - cy) <= r * r;
 }
 
+/**
+ * @brief Is a point inside the circle centred in the square?
+ * @param x Point x, units.
+ * @param y Point y, units.
+ * @param size Size of the square, units.
+ * @param r Radius.
+ * @return Non-zero if it is inside.
+ */
 static int in_circle(long x, long y, long size, long r)
 {
     long c = size / 2;
     return (x - c) * (x - c) + (y - c) * (y - c) <= r * r;
 }
 
-/* distance of (x,y) to the segment a-b at most 'half' */
+/**
+ * @brief Is a point at most @p half away from the segment a-b?
+ * @param x Point x, units.
+ * @param y Point y.
+ * @param ax Start x of the segment.
+ * @param ay Start y.
+ * @param bx End x.
+ * @param by End y.
+ * @param len Length of the segment.
+ * @param half Half the stroke width.
+ * @return Non-zero if it is that near.
+ */
 static int near_seg(long x, long y, long ax, long ay, long bx, long by, long len, long half)
 {
     long vx = bx - ax, vy = by - ay, wx = x - ax, wy = y - ay;
@@ -79,6 +126,15 @@ static int near_seg(long x, long y, long ax, long ay, long bx, long by, long len
     return absl(wx * vy - wy * vx) / len <= half;
 }
 
+/**
+ * @brief Is a point inside a shape?
+ * @param sh The shape.
+ * @param t The tick (for SH_TICK).
+ * @param x Point x, units.
+ * @param y Point y.
+ * @param size Size of the square, units.
+ * @return Non-zero if it is inside.
+ */
 static int inside(const struct Shape *sh, const struct Tick *t, long x, long y, long size)
 {
     switch (sh->kind) {

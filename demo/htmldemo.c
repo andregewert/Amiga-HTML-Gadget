@@ -1,7 +1,10 @@
-/*
- * HTMLDemo - a small file browser built on html.gadget
+/**
+ * @file htmldemo.c
+ * @brief HTMLDemo, a small file browser built on html.gadget.
  *
- *   HTMLDemo [FILE] <name.html> [TTF] [FONTSET Vera|DejaVu|Noto] [SIZE n]
+ * @verbatim
+   HTMLDemo [FILE] <name.html> [TTF] [FONTSET Vera|DejaVu|Noto] [SIZE n]
+   @endverbatim
  *
  * From the Workbench the same options are read from the icon's tool
  * types (TTF, FONTSET=..., SIZE=..., FILE=...); a project icon that has
@@ -48,27 +51,48 @@
 
 #include <string.h>
 
-static const char version[] = "$VER: HTMLDemo 1.2 (17.10.2026)";
+static const char version[] = "$VER: HTMLDemo 1.2 (17.10.2026)";  /**< version string */
 
-/* libnix swaps to a stack of this size at the start (linked with
- * -Wl,-u,___stkinit): started from the Workbench without its own icon,
- * the default tool icon gives only 4 KB, too little for ReAction     */
+/** libnix swaps to a stack of this size at the start (linked with
+ *  -Wl,-u,___stkinit): started from the Workbench without its own icon,
+ *  the default tool icon gives only 4 KB, too little for ReAction. */
 unsigned long __stack = 32768;
 
-/* initialised explicitly: as COMMON symbols they would pull in the
- * auto-open stubs of libstubs.a, which try to open "window.library" */
-/* started from the Workbench: libnix must not open a console window
- * (it would also make ReadArgs() wait for input there)                   */
+/** Started from the Workbench, libnix must not open a console window (it
+ *  would also make ReadArgs() wait for input there). */
 char *__stdiowin = NULL;
-extern struct WBStartup *_WBenchMsg;
+extern struct WBStartup *_WBenchMsg;    /**< the Workbench message, NULL from the Shell (libnix) */
 
-struct Library *IconBase = NULL;
-struct Library *WindowBase = NULL, *LayoutBase = NULL, *ButtonBase = NULL,
-               *ScrollerBase = NULL, *HTMLBase = NULL;
+/* The library bases are initialised explicitly: as COMMON symbols they
+ * would pull in the auto-open stubs of libstubs.a, which try to open
+ * "window.library". */
+struct Library *IconBase = NULL;        /**< icon.library (Workbench start) */
+struct Library *WindowBase = NULL;      /**< window.class */
+struct Library *LayoutBase = NULL;      /**< layout.gadget */
+struct Library *ButtonBase = NULL;      /**< button.gadget */
+struct Library *ScrollerBase = NULL;    /**< scroller.gadget */
+struct Library *HTMLBase = NULL;        /**< html.gadget or htmlttf.gadget */
 
-enum { GID_HTML = 1, GID_VSCROLL, GID_HSCROLL, GID_BACK, GID_STATUS };
-enum { MID_BACK = 1, MID_QUIT, MID_COPY, MID_SELALL, MID_PS, MID_PDF, MID_PRINT };
+/** Gadget IDs. */
+enum {
+    GID_HTML = 1,                       /**< the HTML gadget */
+    GID_VSCROLL,                        /**< vertical scroller */
+    GID_HSCROLL,                        /**< horizontal scroller */
+    GID_BACK,                           /**< "back" button */
+    GID_STATUS                          /**< status line */
+};
+/** Menu item IDs. */
+enum {
+    MID_BACK = 1,                       /**< back in the history */
+    MID_QUIT,                           /**< quit */
+    MID_COPY,                           /**< copy the selection */
+    MID_SELALL,                         /**< select all */
+    MID_PS,                             /**< export PostScript */
+    MID_PDF,                            /**< export PDF */
+    MID_PRINT                           /**< bitmap printing */
+};
 
+/** The menus. */
 static struct NewMenu menus[] = {
     { NM_TITLE, (STRPTR)"Projekt",          0,   0, 0, 0 },
     { NM_ITEM,  (STRPTR)"Zurück",        (STRPTR)"B", 0, 0, (APTR)MID_BACK },
@@ -84,23 +108,32 @@ static struct NewMenu menus[] = {
     { NM_END,   0, 0, 0, 0, 0 }
 };
 
-#define MAXHIST 32
+#define MAXHIST 32                      /**< entries of the history */
 
-static Object *winobj, *html, *vscroll, *hscroll, *status, *backbut;
-static struct Window *win;
-static STRPTR history[MAXHIST];
-static int nhist;
-static char homefile[512];
+static Object *winobj;                  /**< the window object */
+static Object *html;                    /**< the HTML gadget */
+static Object *vscroll;                 /**< vertical scroller */
+static Object *hscroll;                 /**< horizontal scroller */
+static Object *status;                  /**< status line */
+static Object *backbut;                 /**< "back" button */
+static struct Window *win;              /**< the open window */
+static STRPTR history[MAXHIST];         /**< files shown, the current one last */
+static int nhist;                       /**< number of entries in history */
+static char homefile[512];              /**< the first file shown */
 
-/* options from the command line or the icon's tool types */
+/** Options from the command line or the icon's tool types. */
 static struct {
-    char file[512];
-    BOOL ttf;
-    char fontset[32];
-    LONG size;
+    char file[512];                     /**< FILE */
+    BOOL ttf;                           /**< TTF: use htmlttf.gadget */
+    char fontset[32];                   /**< FONTSET */
+    LONG size;                          /**< SIZE */
 } opt;
 
-/* error message: shell output or, from the Workbench, a requester */
+/**
+ * @brief Show an error: Shell output or, from the Workbench, a requester.
+ * @param text Format with one %s.
+ * @param arg Its argument.
+ */
 static void message(CONST_STRPTR text, CONST_STRPTR arg)
 {
     if (_WBenchMsg) {
@@ -117,7 +150,11 @@ static void message(CONST_STRPTR text, CONST_STRPTR arg)
     }
 }
 
-/* Workbench start: tool types of HTMLDemo.info and a project argument */
+/**
+ * @brief Workbench start: options from the tool types of HTMLDemo.info and
+ *        of a project icon, and the project as file.
+ * @param wbs The Workbench message.
+ */
 static void wb_options(struct WBStartup *wbs)
 {
     struct WBArg *wa = wbs->sm_ArgList;
@@ -150,8 +187,9 @@ static void wb_options(struct WBStartup *wbs)
         NameFromLock(wa[1].wa_Lock, (STRPTR)opt.file, sizeof(opt.file)))
         AddPart((STRPTR)opt.file, wa[1].wa_Name, sizeof(opt.file));
 }
-static char titlesuffix[40];
+static char titlesuffix[40];            /**< appended to the window title (" [TTF: Vera]") */
 
+/** Shown when no file is found. */
 static const char fallback_doc[] =
     "<html><head><title>HTMLDemo</title></head><body>"
     "<h1>HTMLDemo</h1>"
@@ -159,8 +197,9 @@ static const char fallback_doc[] =
     "<p><b>html.gadget</b> stellt einfaches <i>HTML 4</i> dar.</p>"
     "</body></html>";
 
-static struct TagItem vscroll_map[] = { { SCROLLER_Top, HTML_Top }, { TAG_DONE, 0 } };
-static struct TagItem hscroll_map[] = { { SCROLLER_Top, HTML_Left }, { TAG_DONE, 0 } };
+static struct TagItem vscroll_map[] = { { SCROLLER_Top, HTML_Top }, { TAG_DONE, 0 } };   /**< ICA_MAP vertical scroller -> gadget */
+static struct TagItem hscroll_map[] = { { SCROLLER_Top, HTML_Left }, { TAG_DONE, 0 } };  /**< ICA_MAP horizontal scroller -> gadget */
+/** ICA_MAP gadget -> vertical scroller. */
 static struct TagItem html_map[] = {
     { HTML_Top,     SCROLLER_Top },
     { HTML_Total,   SCROLLER_Total },
@@ -168,11 +207,13 @@ static struct TagItem html_map[] = {
     { TAG_DONE, 0 }
 };
 
+/** @brief Set the status line. @param text The text. */
 static void set_status(CONST_STRPTR text)
 {
     SetGadgetAttrs((struct Gadget *)status, win, NULL, GA_Text, (ULONG)text, TAG_DONE);
 }
 
+/** @brief Bring the horizontal scroller up to date (no ICA for it). */
 static void sync_hscroll(void)
 {
     ULONG left = 0, total = 0, vis = 0;
@@ -183,6 +224,7 @@ static void sync_hscroll(void)
                    SCROLLER_Total, total, SCROLLER_Visible, vis, SCROLLER_Top, left, TAG_DONE);
 }
 
+/** @brief Window title from the document title; "back" button state. */
 static void update_title(void)
 {
     STRPTR title = NULL;
@@ -196,6 +238,7 @@ static void update_title(void)
     sync_hscroll();
 }
 
+/** @brief Copy a string with AllocVec(). @param s The string. @return The copy, or NULL. */
 static STRPTR dupstr(CONST_STRPTR s)
 {
     STRPTR d = AllocVec(strlen((const char *)s) + 1, MEMF_ANY);
@@ -203,6 +246,7 @@ static STRPTR dupstr(CONST_STRPTR s)
     return d;
 }
 
+/** @brief Write an unsigned number. @param p Buffer. @param v The number. @return Pointer to the terminating 0. */
 static char *utoa_(char *p, ULONG v)
 {
     char tmp[12];
@@ -213,7 +257,12 @@ static char *utoa_(char *p, ULONG v)
     return p;
 }
 
-/* loads 'path' (may contain "#anchor"), optionally recording it in the history */
+/**
+ * @brief Show a file (it may end in "#anchor").
+ * @param path The file.
+ * @param record Record it in the history.
+ * @return FALSE if it cannot be shown.
+ */
 static BOOL show_file(CONST_STRPTR path, BOOL record)
 {
     char file[512];
@@ -264,6 +313,7 @@ static BOOL show_file(CONST_STRPTR path, BOOL record)
     return TRUE;
 }
 
+/** @brief Follow the link clicked last: a file relative to the document; anchors and external links only show in the status line. */
 static void follow_link(void)
 {
     STRPTR url = NULL, base = NULL;
@@ -288,6 +338,7 @@ static void follow_link(void)
     show_file((CONST_STRPTR)path, TRUE);
 }
 
+/** @brief Show the previous file of the history. */
 static void go_back(void)
 {
     if (nhist < 2) return;
@@ -295,6 +346,7 @@ static void go_back(void)
     show_file(history[nhist - 1], FALSE);
 }
 
+/** @brief Scroll by a distance. @param dy Vertical distance. @param dx Horizontal distance. */
 static void scroll_by(LONG dy, LONG dx)
 {
     ULONG top = 0, left = 0;
@@ -310,6 +362,7 @@ static void scroll_by(LONG dy, LONG dx)
     if (dx) sync_hscroll();
 }
 
+/** @brief Copy the selection to the clipboard (menu Copy). */
 static void copy_selection(void)
 {
     ULONG has = FALSE;
@@ -322,14 +375,19 @@ static void copy_selection(void)
     }
 }
 
-/* appends s or the number v to buf (no stdio: it would add libnix's
- * console handling for the Workbench start)                          */
+/**
+ * @brief Append a string (no stdio: it would add libnix's console handling
+ *        for the Workbench start).
+ * @param buf The buffer.
+ * @param s The string.
+ */
 static void cat_str(char *buf, const char *s)
 {
     while (*buf) buf++;
     while ((*buf++ = *s++)) ;
 }
 
+/** @brief Append a decimal number. @param buf The buffer. @param v The number. */
 static void cat_num(char *buf, LONG v)
 {
     char d[12];
@@ -341,7 +399,7 @@ static void cat_num(char *buf, LONG v)
     cat_str(buf, d + i);
 }
 
-/* the document as PostScript or PDF (HTMLM_Export, html.gadget V1.2) */
+/** @brief Write the document as PostScript or PDF to RAM: (HTMLM_Export). @param pdf PDF, else PostScript. */
 static void export_doc(BOOL pdf)
 {
     static char msg[120];
@@ -389,7 +447,9 @@ static void export_doc(BOOL pdf)
     set_status((CONST_STRPTR)msg);
 }
 
-/* Bitmap printing (HTMLM_PrintBegin/Render, V1.2): every page through
+/** Source of the bitmap printing.
+ *
+ * Bitmap printing (HTMLM_PrintBegin/Render, V1.2): every page through
  * printer.device PRD_DUMPRPORTTAGS; the driver asks for the pixels with
  * DRPA_SourceHook, on its own task. The source is the whole sheet with
  * its margins, its size on paper is given in 1/1000 inch (FULLCOLS and
@@ -399,9 +459,19 @@ static void export_doc(BOOL pdf)
  * driver scales. The request is sent asynchronously, so the window keeps
  * scrolling meanwhile; Esc or the close gadget stop printing.          */
 struct PrintSrc {
-    LONG page, x0, y0;
+    LONG page;                          /**< the page being printed */
+    LONG x0;                            /**< x of the printable area on the sheet */
+    LONG y0;                            /**< y of the printable area on the sheet */
 };
 
+/**
+ * @brief DRPA_SourceHook: the pixels of a rectangle of the page
+ *        (HTMLM_PrintRender), called on the printer's task.
+ * @param h The hook (h_Data: the PrintSrc).
+ * @param obj Unused.
+ * @param m Rectangle and buffer.
+ * @return TRUE if the rectangle was rendered.
+ */
 static ULONG print_hook(struct Hook *h __asm("a0"), APTR obj __asm("a2"), struct DRPSourceMsg *m __asm("a1"))
 {
     struct PrintSrc *ps = h->h_Data;
@@ -411,7 +481,7 @@ static ULONG print_hook(struct Hook *h __asm("a0"), APTR obj __asm("a2"), struct
 
 static void page(int dir);
 
-/* window input while printing: scrolling only; TRUE to stop printing */
+/** @brief Window input while printing: scrolling only. @return TRUE to stop printing. */
 static BOOL print_input(void)
 {
     ULONG result;
@@ -445,6 +515,7 @@ static BOOL print_input(void)
     return stop;
 }
 
+/** @brief Print the document as bitmap through printer.device (HTMLM_PrintBegin/Render). */
 static void print_doc(void)
 {
     static char msg[120];
@@ -541,6 +612,7 @@ end:
     DoMethod(html, HTMLM_PrintEnd);
 }
 
+/** @brief Scroll by a page. @param dir 1 down, -1 up. */
 static void page(int dir)
 {
     ULONG vis = 0, lh = 8;
@@ -549,6 +621,10 @@ static void page(int dir)
     scroll_by(dir * ((LONG)vis - (LONG)lh), 0);
 }
 
+/**
+ * @brief Open the class, the window and the first file, then handle input.
+ * @return RETURN_OK, or RETURN_FAIL if something cannot be opened.
+ */
 int main(void)
 {
     struct RDArgs *rda = NULL;          /* stays NULL from the Workbench */

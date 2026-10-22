@@ -1,8 +1,9 @@
-/*
- * html_layout.c - turns the node tree into positioned draw items
+/**
+ * @file html_layout.c
+ * @brief Turns the node tree into positioned draw items.
  *
  * Block layout with margin collapsing, inline line breaking at blanks,
- * lists, <pre>, <hr>, floating images (<img align=left|right>, <br clear>)
+ * lists, `<pre>`, `<hr>`, floating images (`<img align=left|right>`, `<br clear>`)
  * and a simple automatic table layout (colspan, rowspan,
  * cellpadding/cellspacing/border/width, align/valign, bgcolor).
  *
@@ -11,111 +12,159 @@
  */
 #include "html_core.h"
 
-#define MAXCOLS   64
-#define HUGEWIDTH 1000000L
+#define MAXCOLS   64                /**< most columns of a table */
+#define HUGEWIDTH 1000000L          /**< "unlimited" width for measuring the widest line */
 
-/* DrawInfo pen numbers (intuition/screens.h) */
-#define PEN_TEXT        2
-#define PEN_BACKGROUND  7
+#define PEN_TEXT        2           /**< DrawInfo TEXTPEN (intuition/screens.h) */
+#define PEN_BACKGROUND  7           /**< DrawInfo BACKGROUNDPEN */
 
-enum { FK_TEXT, FK_BOX };
+/** Kinds of fragments. */
+enum {
+    FK_TEXT,                        /**< a piece of text */
+    FK_BOX                          /**< an inline box: picture, frame, checkbox */
+};
 
-/* HEnv.table_grid / code_style: HCOL_GRID, HCOL_CODEBG, HCOL_PREBG */
-#define C_GRID      HCOL_GRID
-#define C_CODEBG    HCOL_CODEBG
-#define C_PREBG     HCOL_PREBG
+#define C_GRID      HCOL_GRID       /**< HEnv.table_grid: lines */
+#define C_CODEBG    HCOL_CODEBG     /**< HEnv.code_style: inline code */
+#define C_PREBG     HCOL_PREBG      /**< HEnv.code_style: code blocks */
 
-/* text fragment flag: inline code (fixed font outside <pre>) */
-#define FRF_CODE     0x01
+#define FRF_CODE     0x01           /**< text fragment: inline code (fixed font outside pre) */
 
-/* FK_BOX flags besides FR_RAISED: a checkbox or radio button (IT_CHECK) */
-#define FR_CHECK     0x10
-#define FR_CKRADIO   0x20
-#define FR_CKCHECKED 0x40
+#define FR_CHECK     0x10           /**< FK_BOX (besides FR_RAISED): a checkbox or radio button */
+#define FR_CKRADIO   0x20           /**< with FR_CHECK: a radio button */
+#define FR_CKCHECKED 0x40           /**< with FR_CHECK: checked */
 
+/** A piece of the line being built: a word or an inline box. */
 struct Frag {
-    long          x, w;
-    const char   *s;
-    long          len;
-    unsigned long color;
-    short         link;
-    short         asc, desc, voff;
-    unsigned char font, style, kind, flags;
-    void         *img;
+    long          x;                /**< position in the line */
+    long          w;                /**< width */
+    const char   *s;                /**< text (FK_TEXT) or label (FK_BOX), not terminated */
+    long          len;              /**< its length */
+    unsigned long color;            /**< colour */
+    short         link;             /**< link index or -1 */
+    short         asc;              /**< height above the baseline (FK_BOX: the box height) */
+    short         desc;             /**< depth below the baseline */
+    short         voff;             /**< vertical offset (sub, sup), down is positive */
+    unsigned char font;             /**< font index */
+    unsigned char style;            /**< soft style HS_* */
+    unsigned char kind;             /**< FK_* */
+    unsigned char flags;            /**< FRF_* or FR_* */
+    void         *img;              /**< FK_BOX: picture, or NULL */
 };
 
+/** Inherited text style while walking the tree. */
 struct Style {
-    unsigned char fixed, size, style, pre, nowrap, align, listdepth, pad;
-    short         link, voff;
-    unsigned long color;
+    unsigned char fixed;            /**< fixed width font */
+    unsigned char size;             /**< size level 1..7 */
+    unsigned char style;            /**< soft style HS_* */
+    unsigned char pre;              /**< preformatted: keep blanks and newlines */
+    unsigned char nowrap;           /**< do not break lines */
+    unsigned char align;            /**< AL_* */
+    unsigned char listdepth;        /**< nesting of unordered lists (bullet kind) */
+    unsigned char pad;              /**< unused */
+    short         link;             /**< link index or -1 */
+    short         voff;             /**< vertical offset (sub, sup) */
+    unsigned long color;            /**< text colour */
 };
 
-enum { AL_LEFT, AL_CENTER, AL_RIGHT };
+/** Horizontal alignment. */
+enum {
+    AL_LEFT,                        /**< left (also justify) */
+    AL_CENTER,                      /**< centred */
+    AL_RIGHT                        /**< right */
+};
 
-#define BUL_TEXT     (-1)           /* marker is text (ordered lists) */
-#define BUL_CHECKBOX (-2)           /* marker is the item's checkbox (task lists) */
+#define BUL_TEXT     (-1)           /**< marker is text (ordered lists) */
+#define BUL_CHECKBOX (-2)           /**< marker is the item's checkbox (task lists) */
 
+/** The marker of the current list item, drawn with its first line. */
 struct Bullet {
-    int           active;
-    int           kind;          /* BUL_*, BUL_TEXT or BUL_CHECKBOX */
-    int           check;         /* BUL_CHECKBOX: CK_* */
-    const char   *text;
-    long          textlen, textw;
-    long          x;             /* content left edge of the <li> */
-    int           font;
-    unsigned long color;
+    int           active;        /**< a marker waits for its line */
+    int           kind;          /**< BUL_*, BUL_TEXT or BUL_CHECKBOX */
+    int           check;         /**< BUL_CHECKBOX: CK_* */
+    const char   *text;          /**< BUL_TEXT: the number ("3.", "iv.") */
+    long          textlen;       /**< its length */
+    long          textw;         /**< its width */
+    long          x;             /**< content left edge of the list item */
+    int           font;          /**< font index */
+    unsigned long color;         /**< colour */
 };
 
-/* floating box (<img align=left|right>). x/y/w/h is the occupied area
- * including hspace/vspace and the gap to the text; ix/iy is the offset of
- * the picture inside it. Floats live in LCtx.floats; every formatting
- * context (page, table cell) owns the range from its Box.fbase on.    */
-enum { FL_LEFT = 1, FL_RIGHT = 2 };
+/** Sides of a float. */
+enum {
+    FL_LEFT = 1,                    /**< floats left, text to its right */
+    FL_RIGHT = 2                    /**< floats right */
+};
 
+/** A floating box (img align=left|right). x/y/w/h is the occupied area
+ *  including hspace/vspace and the gap to the text; ix/iy is the offset of
+ *  the picture inside it. Floats live in LCtx.floats; every formatting
+ *  context (page, table cell) owns the range from its Box.fbase on. */
 struct HFloat {
-    long          x, y, w, h;
-    long          ix, iy;
-    int           side, pending;
-    struct Frag   f;
+    long          x;                /**< left of the occupied area */
+    long          y;                /**< top */
+    long          w;                /**< width */
+    long          h;                /**< height */
+    long          ix;               /**< x offset of the picture */
+    long          iy;               /**< y offset of the picture */
+    int           side;             /**< FL_LEFT or FL_RIGHT */
+    int           pending;          /**< waits for the end of the current line */
+    struct Frag   f;                /**< the box */
 };
 
+/** A block formatting box: the area text flows in and the line being built. */
 struct Box {
-    long          x0, width, y;
-    long          lx, lw;        /* free part of the current line, lx relative to x0 */
-    int           lset;          /* lx/lw are valid for the current line */
-    long          fbase;         /* first float of this formatting context */
-    long          curx;
-    long          group;         /* first frag of the current unbreakable word */
-    long          space;         /* pending blank width */
-    long          margin;        /* pending vertical margin */
-    int           at_top;        /* swallow margins until first content */
-    int           align;
-    int           listkind;      /* 0 = ul, else ol type char */
-    long          counter;
-    struct Bullet bullet;
+    long          x0;               /**< left edge */
+    long          width;            /**< width */
+    long          y;                /**< current y (top of the next line) */
+    long          lx;            /**< free part of the current line: left, relative to x0 */
+    long          lw;            /**< free part of the current line: width */
+    int           lset;          /**< lx/lw are valid for the current line */
+    long          fbase;         /**< first float of this formatting context */
+    long          curx;          /**< x of the next piece in the line */
+    long          group;         /**< first frag of the current unbreakable word */
+    long          space;         /**< pending blank width */
+    long          margin;        /**< pending vertical margin */
+    int           at_top;        /**< swallow margins until first content */
+    int           align;         /**< AL_* of the lines */
+    int           listkind;      /**< 0 = ul, else ol type char */
+    long          counter;       /**< number of the next ordered list item */
+    struct Bullet bullet;        /**< marker of the current list item */
 };
 
+/** State of a layout run. */
 struct LCtx {
-    struct HNode   *markerinput; /* <input> shown as list marker, skipped in the text */
-    struct HLayout *lay;
-    struct HDoc    *doc;
-    struct HEnv    *env;
-    struct Frag    *frags;
-    long            nfr, maxfr;
-    struct HFloat  *floats;
-    long            nfloats, maxfloats;
-    int             measure;
-    int             soft;           /* next flushed line continues a wrapped one */
-    long            max_right;
-    int             oom;
-    long            em;
-    unsigned long   textcol;
-    short           spacew[HF_NUM];
+    struct HNode   *markerinput; /**< input element shown as list marker, skipped in the text */
+    struct HLayout *lay;            /**< the layout being built */
+    struct HDoc    *doc;            /**< the document */
+    struct HEnv    *env;            /**< fonts and options */
+    struct Frag    *frags;          /**< fragments of the current line */
+    long            nfr;            /**< number of them */
+    long            maxfr;          /**< size of the array */
+    struct HFloat  *floats;         /**< floats of all open formatting contexts */
+    long            nfloats;        /**< number of them */
+    long            maxfloats;      /**< size of the array */
+    int             measure;        /**< only measuring (table cells): no items */
+    int             soft;           /**< next flushed line continues a wrapped one */
+    long            max_right;      /**< right end of the widest line (measuring) */
+    int             oom;            /**< out of memory: the layout fails */
+    long            em;             /**< height of normal text, the unit of indents */
+    unsigned long   textcol;        /**< default text colour */
+    short           spacew[HF_NUM]; /**< width of a blank per font, 0 = not measured yet */
 };
 
 /* ------------------------------------------------------------------ */
 /* helpers                                                             */
 
+/**
+ * @brief Double the size of an array in the layout's pool.
+ * @param L The layout run.
+ * @param arr The array (NULL for none yet).
+ * @param[in,out] max Its size in elements; gets the new size.
+ * @param n Elements in use (unused: the whole array is copied).
+ * @param elsize Size of an element.
+ * @return The new array, or NULL if there is no memory (oom is set).
+ */
 static void *grow(struct LCtx *L, void *arr, long *max, long n, long elsize)
 {
     long nm = *max ? *max * 2 : 64;
@@ -131,6 +180,12 @@ static void *grow(struct LCtx *L, void *arr, long *max, long n, long elsize)
     return na;
 }
 
+/**
+ * @brief Append a draw item (not while measuring).
+ * @param L The layout run.
+ * @param type IT_*.
+ * @return The zeroed item (link -1), or NULL.
+ */
 static struct HItem *emit(struct LCtx *L, int type)
 {
     struct HLayout *lay = L->lay;
@@ -149,16 +204,29 @@ static struct HItem *emit(struct LCtx *L, int type)
     return it;
 }
 
+/** @brief Line height of a font. @param L The layout run. @param f Font index. @return The height. */
 static long fheight(struct LCtx *L, int f)   { return L->env->font_height[f]; }
+/** @brief Baseline of a font. @param L The layout run. @param f Font index. @return The baseline. */
 static long fbase(struct LCtx *L, int f)     { return L->env->font_baseline[f]; }
+/** @brief Font index of a style. @param st The style. @return HF_INDEX(fixed, size). */
 static int  font_of(const struct Style *st)  { return HF_INDEX(st->fixed, st->size); }
 
+/**
+ * @brief Measure text.
+ * @param L The layout run.
+ * @param font Font index.
+ * @param style Soft style (only bold and italic count).
+ * @param s The text.
+ * @param len Its length.
+ * @return The width in pixels.
+ */
 static long twidth(struct LCtx *L, int font, int style, const char *s, long len)
 {
     if (len <= 0) return 0;
     return L->env->text_width(L->env->user, font, style & 7, s, len);
 }
 
+/** @brief Width of a blank (cached, at least 1). @param L The layout run. @param font Font index. @return The width. */
 static long spacew(struct LCtx *L, int font)
 {
     if (!L->spacew[font]) L->spacew[font] = (short)twidth(L, font, 0, " ", 1);
@@ -166,6 +234,12 @@ static long spacew(struct LCtx *L, int font)
     return L->spacew[font];
 }
 
+/**
+ * @brief Record an anchor (not while measuring).
+ * @param L The layout run.
+ * @param name Its name (nothing for NULL or "").
+ * @param y Its position.
+ */
 static void add_anchor(struct LCtx *L, const char *name, long y)
 {
     struct HLayout *lay = L->lay;
@@ -181,7 +255,13 @@ static void add_anchor(struct LCtx *L, const char *name, long y)
     lay->nanchors++;
 }
 
-/* parses "123" or "50%"; returns pixels, pct -> percentage of 'ref' */
+/**
+ * @brief Parse a length: "123" or "50%".
+ * @param s The value (NULL is allowed).
+ * @param ref Reference for percentages.
+ * @param[out] is_pct Gets non-zero for a percentage (may be NULL).
+ * @return Pixels (a percentage of @p ref), -1 if there is no value.
+ */
 static long parse_length(const char *s, long ref, int *is_pct)
 {
     long v;
@@ -199,6 +279,12 @@ static long parse_length(const char *s, long ref, int *is_pct)
     return v;
 }
 
+/**
+ * @brief Parse an align attribute (justify counts as left).
+ * @param s The value (NULL is allowed).
+ * @param def Result if it is missing or unknown.
+ * @return AL_*.
+ */
 static int parse_align(const char *s, int def)
 {
     if (!s) return def;
@@ -211,10 +297,19 @@ static int parse_align(const char *s, int def)
 /* ------------------------------------------------------------------ */
 /* styles                                                              */
 
+/** Size levels of h1..h6. */
 static const unsigned char heading_size[6] = { 6, 5, 4, 3, 2, 1 };
 
+/** @brief Limit a size level to 1..7. @param s The level. @return The limited level. */
 static int clamp_size(int s) { return s < 1 ? 1 : s > 7 ? 7 : s; }
 
+/**
+ * @brief Apply what an element does to the text style (bold, fixed, size,
+ *        font colour, link ...).
+ * @param L The layout run, or NULL when only the fonts are collected.
+ * @param n The element.
+ * @param[in,out] st The style.
+ */
 static void apply_style(struct LCtx *L, struct HNode *n, struct Style *st)
 {
     const char *a;
@@ -280,6 +375,11 @@ static void apply_style(struct LCtx *L, struct HNode *n, struct Style *st)
     }
 }
 
+/**
+ * @brief The style of the body: size 3, no link, the text colour.
+ * @param L The layout run, or NULL.
+ * @param[out] st The style.
+ */
 static void init_style(struct LCtx *L, struct Style *st)
 {
     h_memset(st, 0, sizeof(*st));
@@ -291,11 +391,13 @@ static void init_style(struct LCtx *L, struct Style *st)
 /* ------------------------------------------------------------------ */
 /* lines                                                               */
 
+/** @brief Add a vertical margin (margins collapse: the larger one counts). @param b The box. @param m The margin. */
 static void add_margin(struct Box *b, long m)
 {
     if (m > b->margin) b->margin = m;
 }
 
+/** @brief Move down by the pending margin, unless at the top of the box. @param b The box. */
 static void apply_margin(struct Box *b)
 {
     if (!b->at_top) b->y += b->margin;
@@ -303,6 +405,13 @@ static void apply_margin(struct Box *b)
     b->at_top = 0;
 }
 
+/**
+ * @brief Draw the marker of a list item next to its first line.
+ * @param L The layout run.
+ * @param bu The marker.
+ * @param y Top of the line.
+ * @param base Baseline offset of the line.
+ */
 static void emit_bullet(struct LCtx *L, struct Bullet *bu, long y, long base)
 {
     struct HItem *it;
@@ -348,7 +457,14 @@ static void emit_bullet(struct LCtx *L, struct Bullet *bu, long y, long base)
     }
 }
 
-/* draws a FK_BOX fragment with its top left corner at x/top */
+/**
+ * @brief Draw an FK_BOX fragment: checkbox, picture, or frame with an
+ *        optional label.
+ * @param L The layout run.
+ * @param f The fragment.
+ * @param x Left.
+ * @param top Top.
+ */
 static void emit_box(struct LCtx *L, const struct Frag *f, long x, long top)
 {
     struct HItem *it;
@@ -406,8 +522,17 @@ static void emit_box(struct LCtx *L, const struct Frag *f, long x, long top)
     }
 }
 
-/* free horizontal range [*l, *r) of box b between y and y+h. Returns 1 if
- * a float narrows it; *next is then the lowest bottom of those floats.  */
+/**
+ * @brief Free horizontal range of a box between y and y + h.
+ * @param L The layout run.
+ * @param b The box.
+ * @param y Top.
+ * @param h Height.
+ * @param[out] l Gets the left end.
+ * @param[out] r Gets the right end (exclusive).
+ * @param[out] next Gets the lowest bottom of the floats that narrow it.
+ * @return 1 if a float narrows it.
+ */
 static int float_range(struct LCtx *L, struct Box *b, long y, long h, long *l, long *r, long *next)
 {
     long i;
@@ -432,7 +557,13 @@ static int float_range(struct LCtx *L, struct Box *b, long y, long h, long *l, l
     return hit;
 }
 
-/* lowest bottom of the placed floats on the given sides */
+/**
+ * @brief Lowest bottom of the placed floats on the given sides.
+ * @param L The layout run.
+ * @param b The box (its formatting context).
+ * @param sides FL_LEFT and/or FL_RIGHT.
+ * @return The bottom, 0 if there is none.
+ */
 static long float_bottom(struct LCtx *L, struct Box *b, int sides)
 {
     long i, y = 0;
@@ -443,8 +574,14 @@ static long float_bottom(struct LCtx *L, struct Box *b, int sides)
     return y;
 }
 
-/* starts a line whose first piece needs 'need' pixels and is h high: moves
- * it below floats until it fits, then sets the free range lx/lw        */
+/**
+ * @brief Start a line: move it below floats until its first piece fits,
+ *        then set the free range lx/lw.
+ * @param L The layout run.
+ * @param b The box.
+ * @param need Width of the first piece.
+ * @param h Height of the line.
+ */
 static void line_setup(struct LCtx *L, struct Box *b, long need, long h)
 {
     long l, r, next;
@@ -458,8 +595,13 @@ static void line_setup(struct LCtx *L, struct Box *b, long need, long h)
     b->lset = 1;
 }
 
-/* finds the place of a float: at the current y or below, not above an
- * earlier float, where it fits next to the others                      */
+/**
+ * @brief Find the place of a float: at the current y or below, not above
+ *        an earlier float, where it fits next to the others; then draw it.
+ * @param L The layout run.
+ * @param b The box.
+ * @param fl The float.
+ */
 static void float_place(struct LCtx *L, struct Box *b, struct HFloat *fl)
 {
     long y = b->y, l, r, next, i;
@@ -476,7 +618,7 @@ static void float_place(struct LCtx *L, struct Box *b, struct HFloat *fl)
     if (fl->x + fl->ix + fl->f.w > L->max_right) L->max_right = fl->x + fl->ix + fl->f.w;
 }
 
-/* places the floats that had to wait for the end of a line */
+/** @brief Place the floats that had to wait for the end of a line. @param L The layout run. @param b The box. */
 static void place_pending(struct LCtx *L, struct Box *b)
 {
     long i;
@@ -484,7 +626,14 @@ static void place_pending(struct LCtx *L, struct Box *b)
         if (L->floats[i].pending) float_place(L, b, &L->floats[i]);
 }
 
-/* flushes the first n fragments as one line */
+/**
+ * @brief Make a line of the first @p n fragments: height from ascent and
+ *        descent, alignment, items, the marker; the rest moves to the
+ *        start of the next line.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n Number of fragments.
+ */
 static void flush_n(struct LCtx *L, struct Box *b, long n)
 {
     struct Frag *f = L->frags;
@@ -575,8 +724,13 @@ static void flush_n(struct LCtx *L, struct Box *b, long n)
     place_pending(L, b);
 }
 
-/* ends the current line. If it is empty and empty_h > 0, an empty line
- * of that height is produced instead.                                  */
+/**
+ * @brief End the current line.
+ * @param L The layout run.
+ * @param b The box.
+ * @param empty_h If the line is empty and this is above 0, an empty line
+ *        of this height is made instead.
+ */
 static void flush_line(struct LCtx *L, struct Box *b, long empty_h)
 {
     b->space = 0;
@@ -593,6 +747,7 @@ static void flush_line(struct LCtx *L, struct Box *b, long empty_h)
     place_pending(L, b);
 }
 
+/** @brief Append a fragment to the line. @param L The layout run. @return The fragment, or NULL if there is no memory. */
 static struct Frag *new_frag(struct LCtx *L)
 {
     struct Frag *f;
@@ -607,7 +762,15 @@ static struct Frag *new_frag(struct LCtx *L)
     return f;
 }
 
-/* places an unbreakable piece, wrapping the line if needed */
+/**
+ * @brief Place an unbreakable piece, wrapping the line if needed.
+ * @param L The layout run.
+ * @param b The box.
+ * @param st The style.
+ * @param w Width of the piece.
+ * @param h Height of the piece.
+ * @return Its fragment, or NULL if there is no memory.
+ */
 static struct Frag *place(struct LCtx *L, struct Box *b, const struct Style *st, long w, long h)
 {
     int brk = b->space && L->nfr > 0;
@@ -640,6 +803,14 @@ static struct Frag *place(struct LCtx *L, struct Box *b, const struct Style *st,
     return f;
 }
 
+/**
+ * @brief Add a word.
+ * @param L The layout run.
+ * @param b The box.
+ * @param st The style.
+ * @param s The text.
+ * @param len Its length.
+ */
 static void add_piece(struct LCtx *L, struct Box *b, const struct Style *st, const char *s, long len)
 {
     int font = font_of(st);
@@ -657,6 +828,15 @@ static void add_piece(struct LCtx *L, struct Box *b, const struct Style *st, con
     f->desc = (short)(fheight(L, font) - f->asc);
 }
 
+/**
+ * @brief Add text: words separated by white space, or in pre the lines
+ *        as they are, with tabs every 8 blanks.
+ * @param L The layout run.
+ * @param b The box.
+ * @param st The style.
+ * @param s The text.
+ * @param len Its length.
+ */
 static void add_text(struct LCtx *L, struct Box *b, const struct Style *st, const char *s, long len)
 {
     const char *end = s + len, *w0;
@@ -691,6 +871,7 @@ static void add_text(struct LCtx *L, struct Box *b, const struct Style *st, cons
     }
 }
 
+/** @brief Limit a box size to 1..4000 pixels. @param[in,out] w Width. @param[in,out] h Height. */
 static void clamp_box(long *w, long *h)
 {
     if (*w < 1) *w = 1;
@@ -699,6 +880,15 @@ static void clamp_box(long *w, long *h)
     if (*h > 4000) *h = 4000;
 }
 
+/**
+ * @brief Fill in an FK_BOX fragment.
+ * @param[out] f The fragment.
+ * @param st The style.
+ * @param h Height.
+ * @param flags FR_* flags.
+ * @param label Label text, or NULL.
+ * @param img Picture, or NULL.
+ */
 static void fill_box(struct Frag *f, const struct Style *st, long h, int flags, const char *label, void *img)
 {
     f->kind = FK_BOX;
@@ -712,7 +902,18 @@ static void fill_box(struct Frag *f, const struct Style *st, long h, int flags, 
     f->img = img;
 }
 
-/* inline box (img placeholder, form element); returns the fragment or 0 */
+/**
+ * @brief Add an inline box (picture, placeholder, form element).
+ * @param L The layout run.
+ * @param b The box.
+ * @param st The style.
+ * @param w Width.
+ * @param h Height.
+ * @param flags FR_* flags.
+ * @param label Label text, or NULL.
+ * @param img Picture, or NULL.
+ * @return The fragment, or NULL.
+ */
 static struct Frag *add_box(struct LCtx *L, struct Box *b, const struct Style *st,
                             long w, long h, int flags, const char *label, void *img)
 {
@@ -724,7 +925,19 @@ static struct Frag *add_box(struct LCtx *L, struct Box *b, const struct Style *s
     return f;
 }
 
-/* floating box: placed now if the line is empty, else after the line */
+/**
+ * @brief Add a floating box: placed now if the line is empty, else after
+ *        the line.
+ * @param L The layout run.
+ * @param b The box.
+ * @param st The style.
+ * @param n The element (hspace, vspace).
+ * @param side FL_LEFT or FL_RIGHT.
+ * @param w Width.
+ * @param h Height.
+ * @param label Label text, or NULL.
+ * @param img Picture, or NULL.
+ */
 static void add_float(struct LCtx *L, struct Box *b, const struct Style *st, struct HNode *n,
                       int side, long w, long h, const char *label, void *img)
 {
@@ -762,6 +975,7 @@ static void add_float(struct LCtx *L, struct Box *b, const struct Style *st, str
     }
 }
 
+/** @brief Side of a floating element (align=left|right). @param n The element. @return FL_LEFT, FL_RIGHT or 0. */
 static int float_side(struct HNode *n)
 {
     const char *a = html_attr(n, "align");
@@ -773,9 +987,34 @@ static int float_side(struct HNode *n)
 /* ------------------------------------------------------------------ */
 /* blocks                                                              */
 
+/**
+ * @brief Lay out the children of an element.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The element.
+ * @param st Its style.
+ */
 static void layout_children(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st);
+/**
+ * @brief Lay out a node: text, inline elements, blocks, lists, tables.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The node.
+ * @param st The style of its parent.
+ */
 static void layout_node(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st);
 
+/**
+ * @brief Lay out a block element with margins and indents.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The element.
+ * @param st Its style.
+ * @param mtop Margin above.
+ * @param mbottom Margin below.
+ * @param ileft Indent on the left.
+ * @param iright Indent on the right.
+ */
 static void block(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st,
                   long mtop, long mbottom, long ileft, long iright)
 {
@@ -796,8 +1035,16 @@ static void block(struct LCtx *L, struct Box *b, struct HNode *n, const struct S
     add_margin(b, mbottom);
 }
 
-/* HEnv.code_style: a code block on a grey background with some room
- * around the text, or a quote with a grey bar on the left (as GitHub) */
+/**
+ * @brief HEnv.code_style: a code block on a grey background with some room
+ *        around the text, or a quote with a grey bar on the left (as GitHub).
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The element.
+ * @param st Its style.
+ * @param lh Line height of the text.
+ * @param code A code block (else a quote).
+ */
 static void styled_block(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st,
                          long lh, int code)
 {
@@ -825,6 +1072,14 @@ static void styled_block(struct LCtx *L, struct Box *b, struct HNode *n, const s
     add_margin(b, lh);
 }
 
+/**
+ * @brief The marker of an ordered list item: "3.", "c.", "C.", "iii." or
+ *        "III." (roman numbers below 4000, others decimal).
+ * @param L The layout run.
+ * @param num The number.
+ * @param type List type: '1', 'a', 'A', 'i' or 'I'.
+ * @return The text in the pool, or NULL if there is no memory.
+ */
 static char *make_number(struct LCtx *L, long num, int type)
 {
     char tmp[24], *out;
@@ -857,6 +1112,7 @@ static char *make_number(struct LCtx *L, long num, int type)
     return out;
 }
 
+/** @brief Is the text only white space? @param s The text. @param len Its length. @return Non-zero if it is. */
 static int is_blank(const char *s, long len)
 {
     while (len-- > 0)
@@ -865,6 +1121,18 @@ static int is_blank(const char *s, long len)
     return 1;
 }
 
+/**
+ * @brief Lay out a list item and prepare its marker.
+ *
+ * With type="none" (on the item or the list) there is no marker and the
+ * indent stays; a checkbox at the start of such an item becomes its
+ * marker, in the column of the bullets (task lists).
+ *
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The li element.
+ * @param st Its style.
+ */
 static void list_item(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st)
 {
     struct Bullet *bu = &b->bullet;
@@ -924,6 +1192,13 @@ static void list_item(struct LCtx *L, struct Box *b, struct HNode *n, const stru
     if (bu->active) flush_line(L, b, fheight(L, bu->font));
 }
 
+/**
+ * @brief Lay out a list (ul, ol, menu, dir) with its indent.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The element.
+ * @param[in,out] st Its style (listdepth is raised).
+ */
 static void list(struct LCtx *L, struct Box *b, struct HNode *n, struct Style *st)
 {
     long sx = b->x0, sw = b->width, sc = b->counter;
@@ -954,6 +1229,13 @@ static void list(struct LCtx *L, struct Box *b, struct HNode *n, struct Style *s
     add_margin(b, m);
 }
 
+/**
+ * @brief Lay out a horizontal rule (width, size, align, noshade, color).
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The hr element.
+ * @param st Its style.
+ */
 static void hrule(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st)
 {
     struct HItem *it;
@@ -988,6 +1270,15 @@ static void hrule(struct LCtx *L, struct Box *b, struct HNode *n, const struct S
     add_margin(b, lh / 2);
 }
 
+/**
+ * @brief Lay out a picture: loaded ones in their size (or the size of the
+ *        width/height attributes, HEnv.fit_images), missing ones as a frame
+ *        with the alt text; floating with align=left|right.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The img element.
+ * @param st Its style.
+ */
 static void image(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st)
 {
     const char *alt = html_attr(n, "alt");
@@ -1019,6 +1310,14 @@ static void image(struct LCtx *L, struct Box *b, struct HNode *n, const struct S
     else add_box(L, b, st, w, h, 0, label, 0);
 }
 
+/**
+ * @brief Lay out a form element as a placeholder: buttons with their
+ *        label, checkboxes and radio buttons, text fields by their size.
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The input element.
+ * @param st Its style.
+ */
 static void input(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st)
 {
     const char *type = html_attr(n, "type"), *val = html_attr(n, "value");
@@ -1059,23 +1358,45 @@ static void input(struct LCtx *L, struct Box *b, struct HNode *n, const struct S
 /* ------------------------------------------------------------------ */
 /* tables                                                              */
 
+/** A cell of a table being laid out. */
 struct TCell {
-    struct HNode *n;
-    int           col, span;
-    long          row, rspan;        /* first row and number of rows covered */
-    long          min, max, pct;
-    long          h, y;
-    long          istart, iend, bgidx;
-    unsigned long bg;
-    int           valign;
+    struct HNode *n;                 /**< the td or th element */
+    int           col;               /**< first column */
+    int           span;              /**< number of columns covered */
+    long          row;               /**< first row */
+    long          rspan;             /**< number of rows covered */
+    long          min;               /**< minimum width (longest word, with padding) */
+    long          max;               /**< width without line breaks */
+    long          pct;               /**< width in percent of the table, 0 = none */
+    long          h;                 /**< height of the content */
+    long          y;                 /**< top of the content */
+    long          istart;            /**< first item of the content */
+    long          iend;              /**< item after the content */
+    long          bgidx;             /**< index of the background item, -1 = none */
+    unsigned long bg;                /**< background colour */
+    int           valign;            /**< vertical alignment */
 };
 
+/** A row of a table being laid out. */
 struct TRow {
-    struct HNode *n;
-    struct HNode *group;             /* thead/tbody/tfoot, or the table */
-    long          first, ncells;
+    struct HNode *n;                 /**< the tr element */
+    struct HNode *group;             /**< thead/tbody/tfoot, or the table */
+    long          first;             /**< index of its first cell */
+    long          ncells;            /**< number of cells */
 };
 
+/**
+ * @brief Lay out the content of a table cell, a formatting context of its
+ *        own.
+ * @param L The layout run.
+ * @param n The cell.
+ * @param st Its style.
+ * @param x0 Left edge of the content.
+ * @param width Width of the content.
+ * @param y Top.
+ * @param align AL_*.
+ * @return The height of the content.
+ */
 static long cell_content(struct LCtx *L, struct HNode *n, const struct Style *st,
                          long x0, long width, long y, int align)
 {
@@ -1097,6 +1418,15 @@ static long cell_content(struct LCtx *L, struct HNode *n, const struct Style *st
     return cb.y - y;
 }
 
+/**
+ * @brief Style and alignment of a cell (align of the cell, else of the
+ *        row; th: bold and centred).
+ * @param L The layout run.
+ * @param cell The cell.
+ * @param st Style of the row.
+ * @param[out] cs Gets the cell's style.
+ * @param[out] align Gets its alignment.
+ */
 static void cell_style(struct LCtx *L, struct HNode *cell, const struct Style *st, struct Style *cs, int *align)
 {
     *cs = *st;
@@ -1107,6 +1437,16 @@ static void cell_style(struct LCtx *L, struct HNode *cell, const struct Style *s
                          cell->tag == T_TH ? AL_CENTER : AL_LEFT));
 }
 
+/**
+ * @brief Lay out a table: collect rows and cells (colspan, rowspan),
+ *        measure the minimum and maximum width of every cell, share the
+ *        width among the columns, then lay out the cells and draw
+ *        backgrounds, frames or the grid (HEnv.table_grid).
+ * @param L The layout run.
+ * @param b The box.
+ * @param n The table element.
+ * @param st Its style.
+ */
 static void table(struct LCtx *L, struct Box *b, struct HNode *n, const struct Style *st)
 {
     struct HNode *c, *r, *caption = 0;
@@ -1615,6 +1955,12 @@ long html_underline_end(struct HLayout *lay, long i)
 /* ------------------------------------------------------------------ */
 /* which fonts are needed                                              */
 
+/**
+ * @brief Collect the fonts the nodes below an element need.
+ * @param n The element.
+ * @param st Its style.
+ * @param[in,out] mask Font index bits.
+ */
 static void fonts_walk(struct HNode *n, const struct Style *st, unsigned long *mask)
 {
     struct HNode *c;

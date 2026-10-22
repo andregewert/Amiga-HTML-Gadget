@@ -1,275 +1,620 @@
-#ifndef GADGETS_HTML_H
-#define GADGETS_HTML_H
+/**
+ * @file html.h
+ * @brief Public interface of html.gadget, a ReAction class that displays
+ *        simple HTML 4 documents (AmigaOS 3.2).
+ *
+ * html.gadget parses and displays simple HTML 4 documents: formatted text,
+ * lists, tables, links and pictures (via datatypes). Text is drawn with the
+ * system's bitmap fonts; bigger HTML font sizes use the nearest size that
+ * exists as a real bitmap font, so no scaled fonts are used. Drawing goes
+ * through an off-screen bitmap, so scrolling does not flicker.
+ * htmlttf.gadget (gadgets/htmlttf.h) understands the same attributes and
+ * methods and draws with anti-aliased TrueType fonts.
+ *
+ * - Public class name: "html.gadget" (superclass: gadgetclass)
+ * - Library: SYS:Classes/Gadgets/html.gadget; the only library function is
+ *   HTML_GetClass() (proto/html.h), which returns the class pointer for
+ *   NewObject(). The class is public as well, so after OpenLibrary()
+ *   NewObject(NULL, "html.gadget", ...) works too.
+ * - Requirements: AmigaOS 3.2 (intuition, graphics and utility V39+;
+ *   window.class and layout.gadget V47 for ReAction use),
+ *   datatypes.library for pictures.
+ * - Methods: OM_NEW, OM_SET, OM_UPDATE, OM_GET, OM_DISPOSE, GM_DOMAIN,
+ *   GM_LAYOUT, GM_RENDER, GM_HITTEST, GM_GOACTIVE, GM_HANDLEINPUT,
+ *   GM_GOINACTIVE, #HTMLM_Export, #HTMLM_PrintBegin, #HTMLM_PrintRender,
+ *   #HTMLM_PrintEnd (V1.2). All other methods go to the superclass.
+ *
+ * @par Supported HTML
+ * html, head, title, body (bgcolor text link vlink alink background), p,
+ * br, div, center, h1..h6, hr, pre, xmp, listing, blockquote, address, b,
+ * strong, i, em, u, s, strike, tt, code, kbd, samp, var, cite, dfn, big,
+ * small, sub, sup, q, nobr, font (size color face), a (href name), ul, ol,
+ * li, dl, dt, dd, table, caption, tr, td, th (colspan, rowspan, width,
+ * align, valign, bgcolor, border, cellpadding, cellspacing, nowrap,
+ * background), img (align=left/right floats with text flowing around it,
+ * hspace, vspace, br clear), input (as boxes; checkboxes and radio buttons
+ * with their state, read only). The HTML 4 Latin-1 entities and numeric
+ * entities; UTF-8 input is detected and converted to Latin-1. Not
+ * supported: CSS, JavaScript, frames, floating tables, usable forms.
+ *
+ * @par Usage
+ * Link clicks are reported with IDCMP_GADGETUP (WMHI_GADGETUP), Code =
+ * index of the link; read #HTML_LinkURL for the target. Scrollers are
+ * connected with ICA_TARGET/ICA_MAP: #HTML_Top, #HTML_Total and
+ * #HTML_Visible to a vertical scroller, SCROLLER_Top back to #HTML_Top (see
+ * demo/htmldemo.c). Text is selected by dragging with the left mouse
+ * button, a double click selects a word; #HTML_Copy puts the selection
+ * into the clipboard.
+ * @code
+ * struct Library *HTMLBase = OpenLibrary("gadgets/html.gadget", 1);
+ * Object *html = NewObject(HTML_GetClass(), NULL,
+ *     GA_ID,        GID_HTML,
+ *     GA_RelVerify, TRUE,
+ *     HTML_File,    "PROGDIR:help.html",
+ *     TAG_DONE);
+ *
+ * struct TagItem html2scroller[] = {
+ *     { HTML_Top, SCROLLER_Top }, { HTML_Total, SCROLLER_Total },
+ *     { HTML_Visible, SCROLLER_Visible }, { TAG_DONE }
+ * };
+ * struct TagItem scroller2html[] = { { SCROLLER_Top, HTML_Top }, { TAG_DONE } };
+ * @endcode
+ *
+ * @par Stack
+ * The gadget swaps to its own stack of 64 KB for the work that needs much
+ * of it: parsing, layout, the FreeType output of htmlttf.gadget and
+ * #HTMLM_Export. Intuition may call the gadget on the input.device task,
+ * whose stack is small.
+ *
+ * Other work runs on the stack of the calling task: setting #HTML_File or
+ * #HTML_Text (OM_NEW, OM_SET) loads the pictures through datatypes.library
+ * (picture.datatype and the format datatypes) and opens the fonts with
+ * diskfont.library; window.class and layout.gadget add their own needs.
+ * The application should therefore run with at least 16 KB of stack,
+ * 32 KB are recommended. Too little stack typically ends in a crash while
+ * the document or its pictures are loaded (e.g. software error 80000003 or
+ * 80000004).
+ *
+ * Started from the Workbench, a program gets the stack of its icon; a
+ * program without its own icon gets only 4 KB. From the Shell the Stack
+ * command sets it. The application can make sure of its stack in the code,
+ * independent of how it is started:
+ * - libnix (bebbo's amiga-gcc, -noixemul): define
+ *   @code
+ *   unsigned long __stack = 32768;
+ *   @endcode
+ *   and link with -Wl,-u,___stkinit; the startup code then swaps to a
+ *   stack of this size if the current one is smaller (HTMLDemo does so).
+ * - SAS/C: "long __stack = 32768;" is honoured by the startup code.
+ * - Any compiler: allocate a stack and call the GUI code through
+ *   exec.library/StackSwap(), as the gadget does itself.
+ */
 /*
 **  $VER: html.h 1.2 (17.10.2026)
 **  Copyright (c) 2026 André Gewert <agewert@ubergeek.de>, MIT License
-**
-**  Definitions for the html.gadget ReAction class (AmigaOS 3.2)
-**
-**  html.gadget renders a simple subset of HTML 4:
-**    headings, paragraphs, line breaks, lists (ul/ol/dl), pre,
-**    blockquote, center/div align, hr, text styles (b/i/u/tt/strike...),
-**    <font color size face>, links + anchors, simple tables,
-**    <img> via datatypes.library, entities (Latin-1), UTF-8 input.
-**
-**  Public class name: "html.gadget"   (superclass: gadgetclass)
-**  Library:           SYS:Classes/Gadgets/html.gadget
-**
-**  Stack: parsing, layout, the FreeType output of htmlttf.gadget and
-**  HTMLM_Export run on the gadget's own 64 KB stack (Intuition may call
-**  the gadget on the input.device task). Setting HTML_File or HTML_Text
-**  loads the pictures (datatypes.library) and opens fonts (diskfont.library)
-**  on the stack of the calling application, and window.class and
-**  layout.gadget need stack as well: give the application at least 16 KB,
-**  better 32 KB. Too little stack typically crashes while a document or
-**  its pictures are loaded (software error 80000003/80000004). From the
-**  Workbench a program gets the stack of its icon (without an icon of its
-**  own only 4 KB), in the Shell the Stack command sets it. With libnix
-**  (bebbo's amiga-gcc, -noixemul) the program can secure it however it
-**  is started; the startup code swaps to a stack of this size if the
-**  current one is smaller (link with -Wl,-u,___stkinit; HTMLDemo does so):
-**
-**      unsigned long __stack = 32768;
-**
-**  SAS/C honours "long __stack = 32768;" as well; with any compiler the
-**  GUI code can be called through exec.library/StackSwap(), as the
-**  gadget does itself.
-**
-**  Scrollers are connected with ICA, see demo/htmldemo.c:
-**    HTML_Top -> SCROLLER_Top, HTML_Total -> SCROLLER_Total,
-**    HTML_Visible -> SCROLLER_Visible; SCROLLER_Top -> HTML_Top.
 */
+#ifndef GADGETS_HTML_H
+#define GADGETS_HTML_H
 
 #ifndef UTILITY_TAGITEM_H
 #include <utility/tagitem.h>
 #endif
 
-#define HTML_CLASSNAME   "html.gadget"
-#define HTML_VERSION     1
+#define HTML_CLASSNAME   "html.gadget"  /**< public name of the class */
+#define HTML_VERSION     1              /**< library version this header describes */
 
-/*****************************************************************************/
+#define HTML_Dummy          (TAG_USER + 0x04A70000) /**< base of the class's tags */
 
-#define HTML_Dummy          (TAG_USER + 0x04A70000)
+/** @name Document */
+/** @{ */
 
-/* HTML source text (Latin-1 or UTF-8). The string is copied.       (ISG)  */
-#define HTML_Text           (HTML_Dummy + 1)     /* STRPTR */
-
-/* Load HTML source from a file.                                     (IS)   */
-#define HTML_File           (HTML_Dummy + 2)     /* STRPTR */
-
-/* Contents of the document's <title> element or NULL.               (G)    */
-#define HTML_Title          (HTML_Dummy + 3)     /* STRPTR */
-
-/* Vertical scroll position in pixels.                               (ISGNU) */
-#define HTML_Top            (HTML_Dummy + 4)     /* LONG */
-
-/* Height of the formatted document in pixels.                       (GN)   */
-#define HTML_Total          (HTML_Dummy + 5)     /* LONG */
-
-/* Height of the visible area in pixels.                             (GN)   */
-#define HTML_Visible        (HTML_Dummy + 6)     /* LONG */
-
-/* Horizontal scroll position / total width / visible width.        */
-#define HTML_Left           (HTML_Dummy + 7)     /* LONG (ISGNU) */
-#define HTML_TotalWidth     (HTML_Dummy + 8)     /* LONG (GN)    */
-#define HTML_VisibleWidth   (HTML_Dummy + 9)     /* LONG (GN)    */
-
-/* HREF of the link the user clicked last. When a link is clicked the
- * gadget sends IDCMP_GADGETUP (WMHI_GADGETUP) with Code = link index.  (G) */
-#define HTML_LinkURL        (HTML_Dummy + 10)    /* STRPTR */
-
-/* Scroll to the named anchor (<a name="..."> or id="...").          (S)    */
-#define HTML_Anchor         (HTML_Dummy + 11)    /* STRPTR */
-
-/* Proportional base font. Default: font of the default public screen.
- * The HTML sizes 1-7 (headings, <font size>, <big>/<small>) are 8/10/12/
- * 14/18/24/36 twelfths of its size, rounded to the nearest size that
- * exists as bitmap font (AvailFonts(), opened with FPF_DESIGNED), so no
- * scaled bitmap font is used: Helvetica 13 gives 9, 11, 13, 15, 18, 24,
- * 24, h1-h6 = 24, 18, 15, 13, 11, 9. Outline fonts (.otag) are used in
- * the exact size. html.gadget only (htmlttf.gadget: HTMLTTF_Size).   (I) */
-#define HTML_Font           (HTML_Dummy + 12)    /* struct TextAttr * */
-
-/* Fixed width font for <pre>, <tt>, <code>... Default: courier.font in
- * the size nearest to the base font (if there is one at most 2 pixels
- * bigger), otherwise the system default font. html.gadget only.   (I)  */
-#define HTML_FixedFont      (HTML_Dummy + 13)    /* struct TextAttr * */
-
-/* TRUE: documents without explicit colors use the screen's
- * BACKGROUNDPEN/TEXTPEN instead of black on white.  Default FALSE. (ISG)  */
-#define HTML_SystemColors   (HTML_Dummy + 14)    /* BOOL */
-
-/* Page margin in pixels. Default 8.                                 (ISG)  */
-#define HTML_Margin         (HTML_Dummy + 15)    /* LONG */
-
-/* Line height of the base font, handy as scroll step.               (G)    */
-#define HTML_LineHeight     (HTML_Dummy + 16)    /* LONG */
-
-/* TRUE: links of the form "#name" scroll the gadget by itself.
- * A GADGETUP is sent anyway. Default TRUE.                          (ISG)  */
-#define HTML_AutoAnchors    (HTML_Dummy + 17)    /* BOOL */
-
-/* Draw a recessed frame around the gadget. Default TRUE.            (I)    */
-#define HTML_Frame          (HTML_Dummy + 18)    /* BOOL */
-
-/* Number of links in the document.                                  (G)    */
-#define HTML_NumLinks       (HTML_Dummy + 19)    /* LONG */
-
-/* Load <img> pictures through datatypes.library (remapped for the
- * gadget's screen; before the window is open the default public screen
- * is used). If the gadget ends up on another screen, the pictures show
- * as empty frames until the document is set again. width/height scale
- * the picture (only one given: the aspect ratio is kept). On palette
- * screens html.gadget keeps the original pixels (4 bytes per pixel while
- * the document is loaded) and scales them in full colour, without
- * dithering. Pictures that cannot be loaded are frames with their alt
- * text. Takes effect for the next document. Default TRUE.           (ISG) */
-#define HTML_LoadImages     (HTML_Dummy + 21)    /* BOOL */
-
-/* Pictures of the current document: number of <img> with a local src,
- * how many of them were loaded, and why the first failing one failed
- * (NULL if none failed). Handy for diagnosing missing datatypes or paths.   (G) */
-#define HTML_ImagesTotal    (HTML_Dummy + 22)    /* LONG */
-#define HTML_ImagesLoaded   (HTML_Dummy + 23)    /* LONG */
-#define HTML_ImageError     (HTML_Dummy + 24)    /* STRPTR */
-
-/* Text selection: the user selects text by dragging with the left mouse
- * button (a double click selects a word). No GADGETUP is sent for that.   */
-
-/* Copies the selection to clipboard unit 0 (IFF FTXT), typically from
- * the menu item Copy (Amiga-C):
- *   SetGadgetAttrs(html, win, NULL, HTML_Copy, TRUE, TAG_DONE);
- * Only with OM_SET/SetGadgetAttrs() from the application's process. (S) */
-#define HTML_Copy           (HTML_Dummy + 25)    /* BOOL */
-
-/* Selects the whole document / removes the selection.             (S)    */
-#define HTML_SelectAll      (HTML_Dummy + 26)    /* BOOL */
-#define HTML_ClearSelection (HTML_Dummy + 27)    /* BOOL */
-
-/* Is some text selected?                                          (G)    */
-#define HTML_HasSelection   (HTML_Dummy + 28)    /* BOOL */
-
-/* The selected text (Latin-1, lines separated by LF) or NULL. Lines
- * wrapped automatically are joined again with a blank, table columns
- * are separated by TAB, blocks by an empty line. The string
- * belongs to the gadget and is valid until the next get of this
- * attribute or until the gadget is disposed.                      (G)    */
-#define HTML_SelectedText   (HTML_Dummy + 29)    /* STRPTR */
-
-/* Directory part of the last HTML_File (for resolving relative links),
- * "" if the text was set with HTML_Text.                            (G)    */
-#define HTML_BaseDir        (HTML_Dummy + 20)    /* STRPTR */
-
-/* TRUE: pictures wider than the space they are in are scaled down to
- * that width, keeping their proportions, like max-width: 100% in CSS -
- * handy for Markdown documents with big screenshots. The space is the
- * text width of the gadget (its width minus HTML_Margin on both sides)
- * or of the list, quote or float the picture is in; pictures in tables
- * keep their size. Applies to width/height attributes as well. Printing
- * and export (HTMLM_Export, HTMLM_PrintBegin) use the setting too, with
- * the text width of the page. FALSE (the default) shows pictures in
- * their size like a browser does. (V1.2)                            (ISG)  */
-#define HTML_FitImages      (HTML_Dummy + 30)    /* BOOL */
-
-/* TRUE: tables without a border attribute get thin light grey lines
- * between and around their cells, with a little room inside, as GitHub
- * shows Markdown tables. Tables with border="..." keep their 3D frames.
- * Printing and export use it too. FALSE (default): no lines. (V1.2) (ISG) */
-#define HTML_TableGrid      (HTML_Dummy + 31)    /* BOOL */
-
-/* TRUE: code blocks (<pre>, <xmp>, <listing>) on a light grey background
- * with some room around them, inline code (<code>, <tt>, <kbd>, <samp>)
- * on a grey background, quotes (<blockquote>) with a grey bar on the
- * left - as GitHub shows Markdown. Printing and export use it too (the
- * backgrounds only with HTMLEX_Backgrounds). FALSE (default). (V1.2) (ISG) */
-#define HTML_CodeStyle      (HTML_Dummy + 32)    /* BOOL */
-
-/*****************************************************************************/
-/* Printing and export (V1.2)                                                */
-
-/* Writes the document as PostScript or PDF to a DOS file handle. The
- * document is laid out again for the paper with the standard PostScript
- * fonts (Helvetica or Times, Courier), text stays text, pictures are
- * included with their original pixels. Call it with DoMethod() (not
- * DoGadgetMethod()) from the application's process.
+/**
+ * @brief HTML source to display.
  *
- * Result: number of pages written, 0 if the page range was empty, -1 on
- * an error (IoErr(): write error or ERROR_NO_FREE_STORE), -2 if the
- * progress hook stopped it.                                              */
+ * The text is copied. ISO-8859-1 or UTF-8 (detected automatically).
+ * Relative picture paths are resolved against the current directory. Set
+ * it only from the application's process. Getting it returns the copy.
+ *
+ * Type: STRPTR. Applicability: I S G.
+ */
+#define HTML_Text           (HTML_Dummy + 1)
+
+/**
+ * @brief Load and display an HTML file.
+ *
+ * Pictures are loaded relative to its directory, see #HTML_BaseDir. The
+ * scroll position is reset to the top. Only from the application's
+ * process.
+ *
+ * Type: STRPTR. Applicability: I S.
+ */
+#define HTML_File           (HTML_Dummy + 2)
+
+/**
+ * @brief Contents of the document's title element, NULL if it has none.
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_Title          (HTML_Dummy + 3)
+
+/**
+ * @brief Directory part of the last #HTML_File, "" after #HTML_Text.
+ *
+ * Use it to resolve relative links (AddPart()).
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_BaseDir        (HTML_Dummy + 20)
+
+/**
+ * @brief Load pictures through datatypes.library.
+ *
+ * Pictures are remapped for the gadget's screen; if the document is set
+ * before the window is open, the default public screen is assumed. If the
+ * gadget ends up on another screen, the pictures show as empty frames
+ * until the document is set again. width/height attributes scale a
+ * picture (only one given: the aspect ratio is kept). On palette screens
+ * html.gadget keeps the original pixels (4 bytes per pixel while the
+ * document is loaded) and scales them in full colour, without dithering.
+ * Pictures that cannot be loaded are frames with their alt text.
+ * htmlttf.gadget reads pictures as ARGB, independent of the screen. Takes
+ * effect for the next document.
+ *
+ * Type: BOOL. Applicability: I S G. Default: TRUE.
+ */
+#define HTML_LoadImages     (HTML_Dummy + 21)
+
+/**
+ * @brief Number of pictures in the document: img (and input type=image)
+ *        with a local src, plus background pictures of body, table, td and
+ *        th.
+ *
+ * Type: LONG. Applicability: G.
+ */
+#define HTML_ImagesTotal    (HTML_Dummy + 22)
+
+/**
+ * @brief Number of pictures loaded.
+ *
+ * Type: LONG. Applicability: G.
+ */
+#define HTML_ImagesLoaded   (HTML_Dummy + 23)
+
+/**
+ * @brief Why the first picture could not be loaded, NULL if all were.
+ *
+ * A text like "PROGDIR:x.png: NewDTObject: Unknown data type". Together
+ * with #HTML_ImagesTotal and #HTML_ImagesLoaded useful for diagnosing
+ * missing datatypes or paths.
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_ImageError     (HTML_Dummy + 24)
+
+/** @} */
+
+/** @name Scrolling */
+/** @{ */
+
+/**
+ * @brief Vertical scroll position in pixels.
+ *
+ * The gadget notifies #HTML_Top, #HTML_Total, #HTML_Visible, #HTML_Left,
+ * #HTML_TotalWidth and #HTML_VisibleWidth (plus GA_ID) whenever they
+ * change, except for values it received with OM_UPDATE.
+ *
+ * Type: LONG. Applicability: I S G N U.
+ */
+#define HTML_Top            (HTML_Dummy + 4)
+
+/**
+ * @brief Height of the formatted document in pixels.
+ *
+ * Type: LONG. Applicability: G N.
+ */
+#define HTML_Total          (HTML_Dummy + 5)
+
+/**
+ * @brief Height of the visible area in pixels.
+ *
+ * Type: LONG. Applicability: G N.
+ */
+#define HTML_Visible        (HTML_Dummy + 6)
+
+/**
+ * @brief Horizontal scroll position in pixels.
+ *
+ * Wide tables and pre blocks can be wider than the gadget, see
+ * #HTML_TotalWidth and #HTML_VisibleWidth.
+ *
+ * Type: LONG. Applicability: I S G N U.
+ */
+#define HTML_Left           (HTML_Dummy + 7)
+
+/**
+ * @brief Width of the formatted document in pixels.
+ *
+ * Type: LONG. Applicability: G N.
+ */
+#define HTML_TotalWidth     (HTML_Dummy + 8)
+
+/**
+ * @brief Width of the visible area in pixels.
+ *
+ * Type: LONG. Applicability: G N.
+ */
+#define HTML_VisibleWidth   (HTML_Dummy + 9)
+
+/**
+ * @brief Height of a line of body text, handy as scroll step for cursor
+ *        keys and the mouse wheel.
+ *
+ * Type: LONG. Applicability: G.
+ */
+#define HTML_LineHeight     (HTML_Dummy + 16)
+
+/** @} */
+
+/** @name Links */
+/** @{ */
+
+/**
+ * @brief href of the link the user clicked last.
+ *
+ * When a link is clicked the gadget sends IDCMP_GADGETUP (WMHI_GADGETUP)
+ * with Code = link index. Valid until the next document is set.
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_LinkURL        (HTML_Dummy + 10)
+
+/**
+ * @brief Scroll to a named anchor (a name="..." or an element with
+ *        id="...").
+ *
+ * A leading '#' is ignored. If the gadget has not been laid out yet, the
+ * jump is done at the next layout.
+ *
+ * Type: STRPTR. Applicability: S.
+ */
+#define HTML_Anchor         (HTML_Dummy + 11)
+
+/**
+ * @brief Links of the form "#name" scroll the gadget by itself.
+ *
+ * A GADGETUP is sent in any case.
+ *
+ * Type: BOOL. Applicability: I S G. Default: TRUE.
+ */
+#define HTML_AutoAnchors    (HTML_Dummy + 17)
+
+/**
+ * @brief Number of links in the document.
+ *
+ * Type: LONG. Applicability: G.
+ */
+#define HTML_NumLinks       (HTML_Dummy + 19)
+
+/** @} */
+
+/** @name Appearance */
+/** @{ */
+
+/**
+ * @brief Proportional base font (html.gadget only, htmlttf.gadget: see
+ *        HTMLTTF_Size).
+ *
+ * The HTML sizes 1-7 (headings, font size, big/small) are 8/10/12/14/18/
+ * 24/36 twelfths of its size, rounded to the nearest size that exists as
+ * bitmap font (AvailFonts(), opened with FPF_DESIGNED), so no scaled
+ * bitmap font is used: Helvetica 13 gives 9, 11, 13, 15, 18, 24, 24, h1-h6
+ * = 24, 18, 15, 13, 11, 9. Outline fonts (.otag) are used in the exact
+ * size.
+ *
+ * Type: struct TextAttr *. Applicability: I. Default: the font of the
+ * default public screen.
+ */
+#define HTML_Font           (HTML_Dummy + 12)
+
+/**
+ * @brief Fixed width font for pre, tt, code ... (html.gadget only).
+ *
+ * Type: struct TextAttr *. Applicability: I. Default: courier.font in the
+ * size nearest to the base font (if there is one at most 2 pixels bigger),
+ * otherwise the system default font.
+ */
+#define HTML_FixedFont      (HTML_Dummy + 13)
+
+/**
+ * @brief Documents without colours of their own (body bgcolor/text) use
+ *        the screen's BACKGROUNDPEN/TEXTPEN instead of black on white.
+ *
+ * Type: BOOL. Applicability: I S G. Default: FALSE.
+ */
+#define HTML_SystemColors   (HTML_Dummy + 14)
+
+/**
+ * @brief Page margin in pixels.
+ *
+ * Type: LONG. Applicability: I S G. Default: 8.
+ */
+#define HTML_Margin         (HTML_Dummy + 15)
+
+/**
+ * @brief Draw a recessed frame around the gadget.
+ *
+ * Type: BOOL. Applicability: I. Default: TRUE.
+ */
+#define HTML_Frame          (HTML_Dummy + 18)
+
+/**
+ * @brief Scale pictures wider than their space down to its width, keeping
+ *        their proportions, like max-width: 100% in CSS (V1.2).
+ *
+ * The space is the text width of the gadget (its width minus #HTML_Margin
+ * on both sides), or of the list, quote or float the picture is in.
+ * Pictures in tables keep their size, the table is measured with them.
+ * Applies to pictures with width/height attributes as well, and to
+ * printing and export (#HTMLM_Export, #HTMLM_PrintBegin) with the text
+ * width of the page. FALSE shows pictures in their size like a browser;
+ * TRUE suits Markdown documents with big screenshots without a size. When
+ * the gadget gets narrower or wider, the pictures are scaled again from
+ * the loaded picture; the scaled copy is kept until the size changes.
+ *
+ * Type: BOOL. Applicability: I S G. Default: FALSE.
+ */
+#define HTML_FitImages      (HTML_Dummy + 30)
+
+/**
+ * @brief Thin light grey lines in tables without border, as GitHub shows
+ *        Markdown tables (V1.2).
+ *
+ * Tables without a border attribute (as Markdown converters write them)
+ * get lines between and around their cells and a little room inside the
+ * cells. Tables with border="..." keep their 3D frames. Printing and
+ * export use the setting too. FALSE: such tables have no lines, as in a
+ * browser.
+ *
+ * Type: BOOL. Applicability: I S G. Default: FALSE.
+ */
+#define HTML_TableGrid      (HTML_Dummy + 31)
+
+/**
+ * @brief Grey backgrounds for code and a bar for quotes, as GitHub shows
+ *        Markdown (V1.2).
+ *
+ * Code blocks (pre, xmp, listing) are set on a light grey background with
+ * some room around them, inline code (code, tt, kbd, samp) on a grey
+ * background, quotes (blockquote) get a grey bar on the left. Printing and
+ * export use it too (the backgrounds only with #HTMLEX_Backgrounds).
+ *
+ * Type: BOOL. Applicability: I S G. Default: FALSE.
+ */
+#define HTML_CodeStyle      (HTML_Dummy + 32)
+
+/** @} */
+
+/** @name Selection
+ *  The user selects text by dragging with the left mouse button (the
+ *  gadget scrolls at the edges); a double click selects a word. No
+ *  GADGETUP is sent for that. */
+/** @{ */
+
+/**
+ * @brief Copy the selection to clipboard unit 0 as IFF FTXT/CHRS.
+ *
+ * Lines wrapped automatically are joined with blanks, table columns are
+ * separated by TAB, blocks by LF. Typically from the menu item Copy
+ * (Amiga-C); only with OM_SET/SetGadgetAttrs() from the application's
+ * process:
+ * @code
+ * SetGadgetAttrs((struct Gadget *)html, win, NULL, HTML_Copy, TRUE, TAG_DONE);
+ * @endcode
+ *
+ * Type: BOOL. Applicability: S.
+ */
+#define HTML_Copy           (HTML_Dummy + 25)
+
+/**
+ * @brief Select the whole document.
+ *
+ * Type: BOOL. Applicability: S.
+ */
+#define HTML_SelectAll      (HTML_Dummy + 26)
+
+/**
+ * @brief Remove the selection.
+ *
+ * Type: BOOL. Applicability: S.
+ */
+#define HTML_ClearSelection (HTML_Dummy + 27)
+
+/**
+ * @brief Is some text selected?
+ *
+ * Type: BOOL. Applicability: G.
+ */
+#define HTML_HasSelection   (HTML_Dummy + 28)
+
+/**
+ * @brief The selected text, or NULL.
+ *
+ * ISO-8859-1; lines wrapped automatically are joined again with a blank,
+ * table columns are separated by TAB, lines by LF, blocks by an empty
+ * line. The string belongs to the gadget and is valid until the next get
+ * of this attribute or until the gadget is disposed.
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_SelectedText   (HTML_Dummy + 29)
+
+/** @} */
+
+/** @name Printing and export (V1.2) */
+/** @{ */
+
+/**
+ * @brief Write the document as PostScript or PDF to a DOS file handle.
+ *
+ * Message: struct hmExport. Lays the document out again for the paper:
+ * PostScript (level 2, or level 1 for old printers; the page size is set
+ * with setpagedevice where available) or PDF 1.3 (1.4 if a picture is
+ * transparent). The standard PostScript fonts are used (Helvetica or Times
+ * for text, Courier for pre, tt etc.), so text stays text and no fonts are
+ * embedded; the characters are ISO-8859-1. Pictures are included with
+ * their original pixels (PDF: with their transparency), tiled background
+ * pictures are not printed. They are compressed: PDF with LZW and PNG
+ * predictors, PostScript level 2 with LZW in ASCII85; JPEG files are
+ * passed on as they are (PDF: all, level 2: baseline JPEGs). PostScript
+ * level 1 has them uncompressed in hex, several times as big. Pages are
+ * broken where no text line, picture or rule is cut, a heading stays with
+ * the text after it.
+ *
+ * Call it with DoMethod() from the application's process, not with
+ * DoGadgetMethod(). The window may stay open meanwhile; the gadget is
+ * locked until the method returns. Meanwhile it does not draw and ignores
+ * clicks and scroller updates (Intuition must not wait for it, e.g. while
+ * a window is moved); it is redrawn when the method is over. The progress
+ * hook may update other gadgets, e.g. a progress window, but must not make
+ * this gadget draw (it runs on the gadget's stack).
+ *
+ * Tags: HTMLEX_... below.
+ *
+ * Result: the number of pages written, 0 if the page range was empty, -1
+ * on an error (IoErr(): write error, ERROR_NO_FREE_STORE,
+ * ERROR_REQUIRED_ARG_MISSING without #HTMLEX_File), -2 if the progress
+ * hook stopped it.
+ * @code
+ * LONG pages = DoMethod(obj, HTMLM_Export, tags);
+ * @endcode
+ */
 #define HTMLM_Export        (HTML_Dummy + 0x100)
 
+/** Message of #HTMLM_Export and the tag list of #HTMLM_PrintBegin. */
 struct hmExport {
-    ULONG           MethodID;
-    struct TagItem *hme_Tags;
+    ULONG           MethodID;   /**< #HTMLM_Export */
+    struct TagItem *hme_Tags;   /**< HTMLEX_... tags */
 };
 
-#define HTMLEX_Dummy        (HTML_Dummy + 0x200)
-#define HTMLEX_File         (HTMLEX_Dummy + 1)   /* BPTR, required */
-#define HTMLEX_Format       (HTMLEX_Dummy + 2)   /* HTMLEXF_PS (default) or HTMLEXF_PDF */
-#define HTMLEX_PaperWidth   (HTMLEX_Dummy + 3)   /* LONG points, default 595 (A4) */
-#define HTMLEX_PaperHeight  (HTMLEX_Dummy + 4)   /* LONG points, default 842 (A4) */
-#define HTMLEX_MarginLeft   (HTMLEX_Dummy + 5)   /* LONG points, default 57 (20 mm) */
-#define HTMLEX_MarginTop    (HTMLEX_Dummy + 6)
-#define HTMLEX_MarginRight  (HTMLEX_Dummy + 7)
-#define HTMLEX_MarginBottom (HTMLEX_Dummy + 8)
-#define HTMLEX_FontSize     (HTMLEX_Dummy + 9)   /* LONG 1/10 points, default 100 */
-#define HTMLEX_Serif        (HTMLEX_Dummy + 10)  /* BOOL text in Times, default FALSE */
-#define HTMLEX_Backgrounds  (HTMLEX_Dummy + 11)  /* BOOL print background colours, default TRUE */
-#define HTMLEX_Footer       (HTMLEX_Dummy + 12)  /* STRPTR page footer, %p page, %n pages; default none */
-#define HTMLEX_Title        (HTMLEX_Dummy + 13)  /* STRPTR, default the document title */
-#define HTMLEX_FirstPage    (HTMLEX_Dummy + 14)  /* LONG from 1, default 1 */
-#define HTMLEX_LastPage     (HTMLEX_Dummy + 15)  /* LONG, default the last page */
-#define HTMLEX_ProgressHook (HTMLEX_Dummy + 16)  /* struct Hook *, object: the gadget,
-                                                    message: struct HTMLExportProgress;
-                                                    return non-zero to stop */
-#define HTMLEX_Pages        (HTMLEX_Dummy + 17)  /* LONG *, gets the number of pages */
-#define HTMLEX_DPI          (HTMLEX_Dummy + 18)  /* LONG, HTMLM_PrintBegin: printer pixels per inch, default 150 */
-#define HTMLEX_PageWidth    (HTMLEX_Dummy + 19)  /* LONG *, HTMLM_PrintBegin: gets the sheet width in pixels */
-#define HTMLEX_PageHeight   (HTMLEX_Dummy + 20)  /* LONG *, HTMLM_PrintBegin: gets the sheet height in pixels */
-#define HTMLEX_PSLevel      (HTMLEX_Dummy + 21)  /* LONG PostScript level 1 or 2, default 2: level 2
-                                                  * compresses pictures (LZW, ASCII85, JPEG files
-                                                  * as they are), level 1 writes them in hex      */
-#define HTMLEX_ImageDPI     (HTMLEX_Dummy + 22)  /* LONG most pixels per inch of a picture on paper;
-                                                  * pictures with more are scaled down (also JPEG
-                                                  * files), 0 = as they are (default)             */
+#define HTMLEX_Dummy        (HTML_Dummy + 0x200)    /**< base of the HTMLEX_... tags */
+#define HTMLEX_File         (HTMLEX_Dummy + 1)   /**< BPTR, required: the output, opened with MODE_NEWFILE; a file, PRT: or a PostScript handler */
+#define HTMLEX_Format       (HTMLEX_Dummy + 2)   /**< ULONG: #HTMLEXF_PS (default) or #HTMLEXF_PDF */
+#define HTMLEX_PaperWidth   (HTMLEX_Dummy + 3)   /**< LONG: paper width in points (1/72 inch), default 595 (A4) */
+#define HTMLEX_PaperHeight  (HTMLEX_Dummy + 4)   /**< LONG: paper height in points, default 842 (A4) */
+#define HTMLEX_MarginLeft   (HTMLEX_Dummy + 5)   /**< LONG: left margin in points, default 57 (20 mm) */
+#define HTMLEX_MarginTop    (HTMLEX_Dummy + 6)   /**< LONG: top margin in points, default 57 */
+#define HTMLEX_MarginRight  (HTMLEX_Dummy + 7)   /**< LONG: right margin in points, default 57 */
+#define HTMLEX_MarginBottom (HTMLEX_Dummy + 8)   /**< LONG: bottom margin in points, default 57 */
+#define HTMLEX_FontSize     (HTMLEX_Dummy + 9)   /**< LONG: normal text in 1/10 points, default 100; headings and font size scale with it */
+#define HTMLEX_Serif        (HTMLEX_Dummy + 10)  /**< BOOL: text in Times instead of Helvetica, default FALSE */
+#define HTMLEX_Backgrounds  (HTMLEX_Dummy + 11)  /**< BOOL: print background colours, default TRUE */
+#define HTMLEX_Footer       (HTMLEX_Dummy + 12)  /**< STRPTR: centred text in the bottom margin, %p page, %n pages (e.g. "%p / %n"); default none */
+#define HTMLEX_Title        (HTMLEX_Dummy + 13)  /**< STRPTR: title of the PDF information and the PostScript header, default the document title */
+#define HTMLEX_FirstPage    (HTMLEX_Dummy + 14)  /**< LONG: first page to write, from 1, default 1 */
+#define HTMLEX_LastPage     (HTMLEX_Dummy + 15)  /**< LONG: last page to write, default the last page */
+/** struct Hook *: called before every page with the gadget as object and a
+ *  struct HTMLExportProgress as message; return non-zero to stop. */
+#define HTMLEX_ProgressHook (HTMLEX_Dummy + 16)
+#define HTMLEX_Pages        (HTMLEX_Dummy + 17)  /**< LONG *: gets the number of pages of the document */
+#define HTMLEX_DPI          (HTMLEX_Dummy + 18)  /**< LONG, #HTMLM_PrintBegin: printer pixels per inch, default 150 (htmlttf.gadget) */
+#define HTMLEX_PageWidth    (HTMLEX_Dummy + 19)  /**< LONG *, #HTMLM_PrintBegin: gets the sheet width in pixels */
+#define HTMLEX_PageHeight   (HTMLEX_Dummy + 20)  /**< LONG *, #HTMLM_PrintBegin: gets the sheet height in pixels */
+/** LONG: PostScript level 2 (default) or 1. Level 2 compresses pictures
+ *  (LZW, ASCII85, JPEG files as they are), level 1 writes them in hex;
+ *  level 1 only for printers or interpreters without level 2 (before
+ *  about 1992), Ghostscript and TurboPrint understand level 2. */
+#define HTMLEX_PSLevel      (HTMLEX_Dummy + 21)
+/** LONG: most pixels per inch a picture has on paper; pictures with more
+ *  (also JPEG files) are scaled down to it, which makes the file smaller.
+ *  0 = as they are (default). */
+#define HTMLEX_ImageDPI     (HTMLEX_Dummy + 22)
 
-#define HTMLEXF_PS          0
-#define HTMLEXF_PDF         1
+#define HTMLEXF_PS          0   /**< #HTMLEX_Format: PostScript */
+#define HTMLEXF_PDF         1   /**< #HTMLEX_Format: PDF */
 
+/** Message of #HTMLEX_ProgressHook. */
 struct HTMLExportProgress {
-    LONG Page;                      /* the page about to be written, from 1 */
-    LONG Pages;                     /* pages of the document */
+    LONG Page;                      /**< the page about to be written, from 1 */
+    LONG Pages;                     /**< pages of the document */
 };
 
-/* Bitmap printing (V1.2): the pages as pixels of the whole sheet, in
- * any rectangles, e.g. for printer.device PRD_DUMPRPORTTAGS with
- * DRPA_SourceHook. htmlttf.gadget renders for the printer resolution
- * (HTMLEX_DPI); html.gadget uses its bitmap fonts at the resolution that
- * fits their size and must have been shown on a screen that is still
- * open; HTMLEX_PageWidth/Height tell the size in pixels. HTMLM_PrintBegin lays the document out for the paper
- * (tags as for HTMLM_Export: paper, margins, font size, backgrounds,
- * footer, plus HTMLEX_DPI, HTMLEX_Pages, HTMLEX_PageWidth/Height) and
- * returns the number of pages or -1. HTMLM_PrintRender fills a buffer
- * with 0x00RRGGBB pixels, TRUE if done; it may be called from another
- * task (the printer's). HTMLM_PrintEnd frees the print layout; setting
- * a new document or disposing the gadget does so as well.            */
+/**
+ * @brief Lay the document out for bitmap printing.
+ *
+ * Message: struct hmPrintBegin. Prepares the pages as pixels of the whole
+ * sheet, to be fetched with #HTMLM_PrintRender in any rectangles, e.g.
+ * from the source hook of printer.device (PRD_DUMPRPORTTAGS with
+ * DRPA_SourceHook), and freed with #HTMLM_PrintEnd. Margins are white,
+ * #HTMLEX_Footer is drawn centred in the bottom margin, tiled background
+ * pictures are not printed.
+ *
+ * html.gadget lays the document out with its bitmap fonts, at the
+ * resolution that fits their size: the line height of the normal font
+ * corresponds to 1.2 times #HTMLEX_FontSize. #HTMLEX_DPI is ignored, the
+ * printer driver scales the pages to the paper, and the result is as
+ * coarse as the fonts. The pages are drawn as on the screen, with the
+ * screen's pens and the pictures remapped for it, so the gadget must have
+ * been shown (a GM_RENDER) on a screen that is still open while printing.
+ *
+ * htmlttf.gadget lays out as #HTMLM_Export does (same page breaks),
+ * measured and drawn with its TrueType fonts in the size for the printer
+ * resolution #HTMLEX_DPI; pictures are scaled while drawing. It need not
+ * be in a window: an application showing its documents with html.gadget
+ * can create an htmlttf.gadget object just for printing.
+ *
+ * Tags: #HTMLEX_PaperWidth, #HTMLEX_PaperHeight, the margins,
+ * #HTMLEX_FontSize, #HTMLEX_Backgrounds, #HTMLEX_Footer as for
+ * #HTMLM_Export; #HTMLEX_DPI, #HTMLEX_Pages, #HTMLEX_PageWidth,
+ * #HTMLEX_PageHeight.
+ *
+ * A new HTMLM_PrintBegin, setting a new document or disposing the gadget
+ * frees an earlier print layout.
+ *
+ * Result: the number of pages, -1 without memory or document (html.gadget
+ * also if it has not been shown yet).
+ */
 #define HTMLM_PrintBegin    (HTML_Dummy + 0x101)
+
+/**
+ * @brief Get the pixels of a rectangle of a page.
+ *
+ * Message: struct hmPrintRender. Fills the buffer with 0x00RRGGBB pixels
+ * of the rectangle, the format of struct DRPSourceMsg, so a
+ * DRPA_SourceHook can pass its buffer on. html.gadget draws the rectangle
+ * into a bitmap of the screen's format and reads it back
+ * (cybergraphics.library on RTG screens, else the colour map).
+ *
+ * It may be called from another task, e.g. printer.device's; it works on
+ * a stack of its own and locks the gadget meanwhile.
+ *
+ * Result: FALSE without #HTMLM_PrintBegin or without memory.
+ */
 #define HTMLM_PrintRender   (HTML_Dummy + 0x102)
+
+/**
+ * @brief Free what #HTMLM_PrintBegin set up; nothing happens without it.
+ *
+ * Message: just the MethodID.
+ */
 #define HTMLM_PrintEnd      (HTML_Dummy + 0x103)
 
+/** Message of #HTMLM_PrintBegin. */
 struct hmPrintBegin {
-    ULONG           MethodID;
-    struct TagItem *hmpb_Tags;
+    ULONG           MethodID;   /**< #HTMLM_PrintBegin */
+    struct TagItem *hmpb_Tags;  /**< HTMLEX_... tags */
 };
 
+/** Message of #HTMLM_PrintRender. */
 struct hmPrintRender {
-    ULONG  MethodID;
-    LONG   hmpr_Page;               /* from 1 */
-    LONG   hmpr_X, hmpr_Y;          /* rectangle on the sheet, in pixels */
-    LONG   hmpr_Width, hmpr_Height;
-    ULONG *hmpr_Buffer;             /* Width * Height pixels 0x00RRGGBB, row by row */
+    ULONG  MethodID;                /**< #HTMLM_PrintRender */
+    LONG   hmpr_Page;               /**< page, from 1 */
+    LONG   hmpr_X;                  /**< left of the rectangle on the sheet, in pixels */
+    LONG   hmpr_Y;                  /**< top of the rectangle */
+    LONG   hmpr_Width;              /**< width of the rectangle */
+    LONG   hmpr_Height;             /**< height of the rectangle */
+    ULONG *hmpr_Buffer;             /**< gets Width * Height pixels 0x00RRGGBB, row by row */
 };
 
-/*****************************************************************************/
+/** @} */
 
 #endif /* GADGETS_HTML_H */

@@ -1,7 +1,8 @@
-/*
- * html_parse.c - tolerant HTML 4 tokenizer and tree builder
+/**
+ * @file html_parse.c
+ * @brief Tolerant HTML 4 tokenizer and tree builder.
  *
- * Produces a simplified node tree. <html>, <head> and <body> are not
+ * Produces a simplified node tree. The html, head and body elements are not
  * represented as nodes; body attributes go into struct HDoc. Missing end
  * tags are implied the way HTML 4 browsers do it for the common cases
  * (p, li, dt/dd, tr, td/th, headings, option, a).
@@ -11,20 +12,21 @@
  */
 #include "html_core.h"
 
-#define MAXDEPTH 200
+#define MAXDEPTH 200            /**< deepest nesting of open elements */
 
 /* tag flags */
-#define F_VOID   0x01   /* no content, no end tag */
-#define F_BLOCK  0x02   /* start tag implicitly closes an open <p> */
-#define F_RAW    0x04   /* raw text content up to the end tag */
-#define F_SCOPE  0x08   /* end tags of unrelated elements do not cross it */
+#define F_VOID   0x01   /**< no content, no end tag */
+#define F_BLOCK  0x02   /**< start tag implicitly closes an open `<p>` */
+#define F_RAW    0x04   /**< raw text content up to the end tag */
+#define F_SCOPE  0x08   /**< end tags of unrelated elements do not cross it */
 
+/** Name and flags of a tag. */
 struct TagDef {
-    const char   *name;
-    unsigned char flags;
+    const char   *name;         /**< lower case name */
+    unsigned char flags;        /**< F_* */
 };
 
-/* indexed by T_* (must stay in enum order) */
+/** The tags, indexed by T_* (must stay in enum order). */
 static const struct TagDef tagdefs[T_MAX] = {
     { "",           0 },                    /* T_TEXT */
     { "",           0 },                    /* T_UNKNOWN */
@@ -176,8 +178,11 @@ long h_atol(const char *s)
     return neg ? -v : v;
 }
 
+/** @brief Is @p c an ASCII letter? @param c The character. @return Non-zero if it is. */
 static int is_alpha(int c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+/** @brief Is @p c an ASCII letter or digit? @param c The character. @return Non-zero if it is. */
 static int is_alnum(int c) { return is_alpha(c) || (c >= '0' && c <= '9'); }
+/** @brief Value of a hex digit. @param c The character. @return 0..15, -1 if it is none. */
 static int hexval(int c)
 {
     if (c >= '0' && c <= '9') return c - '0';
@@ -189,7 +194,17 @@ static int hexval(int c)
 /* ------------------------------------------------------------------ */
 /* character set handling                                              */
 
-/* Latin-1 replacement for a Unicode code point. Writes 0..3 chars. */
+/**
+ * @brief Write the ISO-8859-1 replacement of a Unicode code point.
+ *
+ * Typographic characters, arrows and comparison signs get ASCII
+ * replacements, a soft hyphen disappears, other characters outside
+ * ISO-8859-1 become '?'; control characters become blanks.
+ *
+ * @param cp The code point.
+ * @param[out] out Gets 0..3 characters.
+ * @return The number of characters written.
+ */
 static int put_codepoint(unsigned long cp, char *out)
 {
     static const struct { unsigned short cp; char s[4]; } map[] = {
@@ -227,7 +242,13 @@ static int put_codepoint(unsigned long cp, char *out)
     return 1;
 }
 
-/* returns length of a valid UTF-8 sequence at p (2..4), 0 if invalid */
+/**
+ * @brief Check for a valid UTF-8 sequence (no overlong forms).
+ * @param p Start of the sequence.
+ * @param end End of the text.
+ * @param[out] cp Gets the code point.
+ * @return The length of the sequence (2..4), 0 if it is invalid.
+ */
 static int utf8_seq(const unsigned char *p, const unsigned char *end, unsigned long *cp)
 {
     int n, i;
@@ -247,8 +268,17 @@ static int utf8_seq(const unsigned char *p, const unsigned char *end, unsigned l
     return n;
 }
 
-/* Copies the source, removes CRs and converts UTF-8 if the text is
- * valid UTF-8 containing at least one multibyte sequence.            */
+/**
+ * @brief Copy the source, turning CR and CR LF into LF and NUL into blanks;
+ *        UTF-8 is converted if the text is valid UTF-8 containing at least
+ *        one multibyte sequence (or a BOM).
+ * @param pool Pool of the document.
+ * @param src The source.
+ * @param len Its length.
+ * @param[out] outlen Gets the length of the copy.
+ * @param[out] utf8 Gets non-zero if UTF-8 was converted.
+ * @return The terminated copy, or NULL if there is no memory.
+ */
 static char *prepare_source(void *pool, const char *src, long len, long *outlen, int *utf8)
 {
     const unsigned char *p = (const unsigned char *)src, *end = p + len;
@@ -292,6 +322,7 @@ static char *prepare_source(void *pool, const char *src, long len, long *outlen,
 /* ------------------------------------------------------------------ */
 /* entities                                                            */
 
+/** Entity names of the ISO-8859-1 characters 160..255. */
 static const char *const latin1_names[96] = {
     "nbsp", "iexcl", "cent", "pound", "curren", "yen", "brvbar", "sect",
     "uml", "copy", "ordf", "laquo", "not", "shy", "reg", "macr",
@@ -307,6 +338,7 @@ static const char *const latin1_names[96] = {
     "oslash", "ugrave", "uacute", "ucirc", "uuml", "yacute", "thorn", "yuml",
 };
 
+/** Entities outside ISO-8859-1 (and the ASCII ones) with their code points. */
 static const struct { const char *name; unsigned short cp; } other_entities[] = {
     { "quot", 34 }, { "amp", 38 }, { "lt", 60 }, { "gt", 62 }, { "apos", 39 },
     { "OElig", 0x152 }, { "oelig", 0x153 }, { "Scaron", 0x160 }, { "scaron", 0x161 },
@@ -320,6 +352,13 @@ static const struct { const char *name; unsigned short cp; } other_entities[] = 
     { "minus", 0x2212 },
 };
 
+/**
+ * @brief Compare an entity name with a piece of text.
+ * @param name The terminated name.
+ * @param s The text.
+ * @param n Its length.
+ * @return Non-zero if they are equal.
+ */
 static int name_eq(const char *name, const char *s, long n)
 {
     long i;
@@ -327,9 +366,16 @@ static int name_eq(const char *name, const char *s, long n)
     return name[n] == 0;
 }
 
-/* Tries to decode an entity at s ('&' already consumed, s points after
- * it). Returns number of source chars consumed (0 = not an entity) and
- * writes the replacement to out / *outn.                               */
+/**
+ * @brief Decode an entity: named, decimal or hex; the Windows-1252 range
+ *        128..159 of numeric entities is mapped as old pages expect.
+ * @param s Text after the '&'.
+ * @param end End of the text.
+ * @param[out] out Gets the replacement (0..3 characters).
+ * @param[out] outn Gets its length.
+ * @return Number of source characters consumed (with the ';'), 0 if it is
+ *         no entity.
+ */
 static long decode_entity(const char *s, const char *end, char *out, int *outn)
 {
     const char *p = s;
@@ -379,7 +425,15 @@ static long decode_entity(const char *s, const char *end, char *out, int *outn)
     return p - s;
 }
 
-/* decodes entities of s[0..len-1] into a new pool string */
+/**
+ * @brief Copy text into the pool, decoding entities.
+ * @param pool The pool.
+ * @param s The text.
+ * @param len Its length.
+ * @param[out] outlen Gets the length of the copy (may be NULL).
+ * @param decode Decode entities (not in raw text such as xmp).
+ * @return The terminated copy, or NULL if there is no memory.
+ */
 static char *decode_text(void *pool, const char *s, long len, long *outlen, int decode)
 {
     char *buf = hsys_alloc(pool, len + 1), *o;
@@ -444,14 +498,21 @@ unsigned long html_parse_color(const char *s)
 /* ------------------------------------------------------------------ */
 /* tree building                                                       */
 
+/** State of the tree builder. */
 struct PState {
-    struct HDoc  *doc;
-    struct HNode *stack[MAXDEPTH];
-    int           sp;
-    int           skip_nl;      /* drop the newline following <pre> */
-    int           oom;
+    struct HDoc  *doc;          /**< the document being built */
+    struct HNode *stack[MAXDEPTH];  /**< open elements, stack[0] is the root */
+    int           sp;           /**< number of open elements */
+    int           skip_nl;      /**< drop the newline following a pre start tag */
+    int           oom;          /**< out of memory: the parse fails */
 };
 
+/**
+ * @brief Find a tag by name (without case).
+ * @param name The name.
+ * @param len Its length.
+ * @return T_*, T_UNKNOWN if it is not known.
+ */
 static int lookup_tag(const char *name, long len)
 {
     int i;
@@ -461,6 +522,12 @@ static int lookup_tag(const char *name, long len)
     return T_UNKNOWN;
 }
 
+/**
+ * @brief Append a new node to the innermost open element.
+ * @param ps The tree builder.
+ * @param tag T_*.
+ * @return The node, or NULL if there is no memory (oom is set).
+ */
 static struct HNode *new_node(struct PState *ps, int tag)
 {
     struct HNode *n = hsys_alloc(ps->doc->pool, sizeof(*n));
@@ -483,10 +550,17 @@ const char *html_attr(struct HNode *n, const char *name)
     return 0;
 }
 
+/** @brief Is @p t a heading? @param t T_*. @return Non-zero if it is. */
 static int is_heading(int t) { return t >= T_H1 && t <= T_H6; }
 
-/* closes elements up to and including the topmost one for which 'match'
- * is true, but does not cross an element for which 'stop' is true.     */
+/**
+ * @brief Close elements up to and including the innermost one for which
+ *        @p match is true, without crossing one for which @p stop is true.
+ * @param ps The tree builder.
+ * @param match Selects the element to close.
+ * @param stop Selects elements that end the search (may be NULL).
+ * @return Non-zero if an element was closed.
+ */
 static int close_to(struct PState *ps, int (*match)(int), int (*stop)(int))
 {
     int i;
@@ -498,25 +572,57 @@ static int close_to(struct PState *ps, int (*match)(int), int (*stop)(int))
     return 0;
 }
 
+/** @name Matchers for close_to(): is @p t the element to close?
+ *  @param t T_*. @return Non-zero if it is. */
+/** @{ */
+/** @brief p. @param t T_*. @return Non-zero if it is. */
 static int m_p(int t)       { return t == T_P; }
+/** @brief li. @param t T_*. @return Non-zero if it is. */
 static int m_li(int t)      { return t == T_LI; }
+/** @brief dt or dd. @param t T_*. @return Non-zero if it is. */
 static int m_dtdd(int t)    { return t == T_DT || t == T_DD; }
+/** @brief td or th. @param t T_*. @return Non-zero if it is. */
 static int m_cell(int t)    { return t == T_TD || t == T_TH; }
+/** @brief tr. @param t T_*. @return Non-zero if it is. */
 static int m_tr(int t)      { return t == T_TR; }
+/** @brief caption. @param t T_*. @return Non-zero if it is. */
 static int m_caption(int t) { return t == T_CAPTION; }
+/** @brief thead, tbody or tfoot. @param t T_*. @return Non-zero if it is. */
 static int m_sect(int t)    { return t == T_THEAD || t == T_TBODY || t == T_TFOOT; }
+/** @brief A heading. @param t T_*. @return Non-zero if it is. */
 static int m_heading(int t) { return is_heading(t); }
+/** @brief option. @param t T_*. @return Non-zero if it is. */
 static int m_option(int t)  { return t == T_OPTION; }
+/** @brief a. @param t T_*. @return Non-zero if it is. */
 static int m_a(int t)       { return t == T_A; }
 
+/** @} */
+
+/** @name Stoppers for close_to(): does @p t end the search? */
+/** @{ */
+/** @brief An element with F_SCOPE. @param t T_*. @return Non-zero if it stops. */
 static int s_scope(int t)   { return (tagdefs[t].flags & F_SCOPE) != 0; }
+/** @brief A list or scope element. @param t T_*. @return Non-zero if it stops. */
 static int s_list(int t)    { return t == T_UL || t == T_OL || t == T_MENU || t == T_DIR || s_scope(t); }
+/** @brief dl or a scope element. @param t T_*. @return Non-zero if it stops. */
 static int s_dl(int t)      { return t == T_DL || s_scope(t); }
+/** @brief tr or table. @param t T_*. @return Non-zero if it stops. */
 static int s_row(int t)     { return t == T_TR || t == T_TABLE; }
+/** @brief table or a table section. @param t T_*. @return Non-zero if it stops. */
 static int s_table(int t)   { return t == T_TABLE || m_sect(t); }
+/** @brief table. @param t T_*. @return Non-zero if it stops. */
 static int s_tableonly(int t) { return t == T_TABLE; }
+/** @brief A scope element or a block other than p and headings. @param t T_*. @return Non-zero if it stops. */
 static int s_block(int t)   { return s_scope(t) || (tagdefs[t].flags & F_BLOCK && t != T_P && !is_heading(t)); }
 
+/** @} */
+
+/**
+ * @brief Register a link of an a element (at most 0x7FFF links).
+ * @param ps The tree builder.
+ * @param n The element.
+ * @param href Its href.
+ */
 static void add_link(struct PState *ps, struct HNode *n, const char *href)
 {
     struct HDoc *doc = ps->doc;
@@ -540,11 +646,24 @@ static void add_link(struct PState *ps, struct HNode *n, const char *href)
     doc->links[doc->nlinks++] = (char *)href;
 }
 
+/**
+ * @brief Open an element (ignored beyond MAXDEPTH).
+ * @param ps The tree builder.
+ * @param n The element.
+ */
 static void push(struct PState *ps, struct HNode *n)
 {
     if (ps->sp < MAXDEPTH) ps->stack[ps->sp++] = n;
 }
 
+/**
+ * @brief Handle a start tag: implies the end tags HTML 4 browsers imply
+ *        (p before a block, li, dt/dd, table parts, headings, option, a)
+ *        and a tr before a cell; body attributes go into the document.
+ * @param ps The tree builder.
+ * @param tag T_*.
+ * @param attrs Its attributes.
+ */
 static void open_tag(struct PState *ps, int tag, struct HAttr *attrs)
 {
     struct HNode *n;
@@ -614,7 +733,12 @@ static void open_tag(struct PState *ps, int tag, struct HAttr *attrs)
     if (tag == T_PRE || tag == T_LISTING) ps->skip_nl = 1;
 }
 
-/* true if an open <t> must not be closed by an end tag of 'closing' */
+/**
+ * @brief May an end tag of @p closing not close an open @p t?
+ * @param closing T_* of the end tag.
+ * @param t T_* of an open element.
+ * @return Non-zero if the end tag must not cross @p t.
+ */
 static int close_stops(int closing, int t)
 {
     switch (closing) {
@@ -630,6 +754,11 @@ static int close_stops(int closing, int t)
     }
 }
 
+/**
+ * @brief Handle an end tag (an end tag br is a br).
+ * @param ps The tree builder.
+ * @param tag T_*.
+ */
 static void close_tag(struct PState *ps, int tag)
 {
     int i;
@@ -644,6 +773,13 @@ static void close_tag(struct PState *ps, int tag)
     }
 }
 
+/**
+ * @brief Add a text node (drops the newline after a pre start tag).
+ * @param ps The tree builder.
+ * @param s The text.
+ * @param len Its length.
+ * @param decode Decode entities.
+ */
 static void add_text(struct PState *ps, const char *s, long len, int decode)
 {
     struct HNode *n;
@@ -657,7 +793,13 @@ static void add_text(struct PState *ps, const char *s, long len, int decode)
     if (!(n->text = decode_text(ps->doc->pool, s, len, &n->len, decode))) ps->oom = 1;
 }
 
-/* finds "</name" case-insensitively, returns pointer to '<' or end */
+/**
+ * @brief Find the end tag of a raw text element (without case).
+ * @param p Start of the search.
+ * @param end End of the text.
+ * @param name Element name.
+ * @return Pointer to the '<' of the end tag, or @p end.
+ */
 static const char *find_end_tag(const char *p, const char *end, const char *name)
 {
     long nl = h_strlen(name);
@@ -670,14 +812,27 @@ static const char *find_end_tag(const char *p, const char *end, const char *name
     return end;
 }
 
+/**
+ * @brief Skip to behind the next '>'.
+ * @param p Start.
+ * @param end End of the text.
+ * @return Pointer behind the '>', or @p end.
+ */
 static const char *skip_to_gt(const char *p, const char *end)
 {
     while (p < end && *p != '>') p++;
     return p < end ? p + 1 : end;
 }
 
-/* parses attributes, p points behind the tag name; returns pointer
- * behind '>' */
+/**
+ * @brief Parse the attributes of a tag: names lower case, values decoded,
+ *        newlines and tabs turned into blanks, trimmed.
+ * @param ps The tree builder.
+ * @param p Behind the tag name.
+ * @param end End of the text.
+ * @param[out] list Gets the attributes.
+ * @return Pointer behind the '>'.
+ */
 static const char *parse_attrs(struct PState *ps, const char *p, const char *end, struct HAttr **list)
 {
     struct HAttr *first = 0, *last = 0;
@@ -734,6 +889,13 @@ static const char *parse_attrs(struct PState *ps, const char *p, const char *end
     return p;
 }
 
+/**
+ * @brief Set the document title (the first title element), white space
+ *        collapsed.
+ * @param ps The tree builder.
+ * @param s The text.
+ * @param len Its length.
+ */
 static void set_title(struct PState *ps, const char *s, long len)
 {
     char *t, *o, *i;

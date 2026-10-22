@@ -1,5 +1,6 @@
-/*
- * html_export.c - HTMLM_Export: PostScript/PDF output, Amiga side
+/**
+ * @file html_export.c
+ * @brief HTMLM_Export: PostScript/PDF output, Amiga side.
  *
  * Shared by html.gadget and htmlttf.gadget: reads the tags, writes the
  * output of html_print() buffered to the DOS file handle and calls the
@@ -31,24 +32,35 @@
 #include "html_private.h"
 #include "html_export.h"
 
+/** State of an export: output buffer and the caller's callbacks. */
 struct ExpCtx {
-    BPTR         fh;
-    LONG         err;               /* IoErr() of a failed Write() */
-    Object      *gadget;
-    struct Hook *hook;
-    html_img_fn  img;
-    html_free_fn imgfree;
-    void        *imguser;
-    LONG         n;
-    char         buf[4096];
+    BPTR         fh;                /**< output file (HTMLEX_File) */
+    LONG         err;               /**< IoErr() of a failed Write() */
+    Object      *gadget;            /**< object of the progress hook */
+    struct Hook *hook;              /**< HTMLEX_ProgressHook or NULL */
+    html_img_fn  img;               /**< pixels of a picture */
+    html_free_fn imgfree;           /**< frees them */
+    void        *imguser;           /**< passed to img and imgfree */
+    LONG         n;                 /**< bytes in buf */
+    char         buf[4096];         /**< output buffer */
 };
 
+/**
+ * @brief Write the buffer to the file; a failure is kept in @c err.
+ * @param x The export.
+ */
 static void flush_out(struct ExpCtx *x)
 {
     if (x->n && !x->err && Write(x->fh, x->buf, x->n) != x->n) x->err = IoErr() ? IoErr() : ERROR_DISK_FULL;
     x->n = 0;
 }
 
+/**
+ * @brief HPrintOpts.write: buffers the output.
+ * @param user The export.
+ * @param data The data.
+ * @param len Its length.
+ */
 static void write_cb(void *user, const char *data, long len)
 {
     struct ExpCtx *x = user;
@@ -63,6 +75,14 @@ static void write_cb(void *user, const char *data, long len)
     }
 }
 
+/**
+ * @brief HPrintOpts.progress: calls the progress hook; a write error stops
+ *        the export as well.
+ * @param user The export.
+ * @param page The page about to be written.
+ * @param pages The number of pages.
+ * @return Non-zero to stop.
+ */
 static int progress_cb(void *user, long page, long pages)
 {
     struct ExpCtx *x = user;
@@ -74,12 +94,24 @@ static int progress_cb(void *user, long page, long pages)
     return CallHookPkt(x->hook, x->gadget, &p) != 0;
 }
 
+/**
+ * @brief HPrintOpts.image: asks the class for the pixels.
+ * @param user The export.
+ * @param img The picture (HNode.img).
+ * @param[out] pi Gets the pixels.
+ * @return Non-zero if there are pixels.
+ */
 static int image_cb(void *user, void *img, struct HPrintImage *pi)
 {
     struct ExpCtx *x = user;
     return x->img ? x->img(x->imguser, img, pi) : 0;
 }
 
+/**
+ * @brief HPrintOpts.image_free: lets the class free the pixels.
+ * @param user The export.
+ * @param pi The pixels.
+ */
 static void image_free_cb(void *user, struct HPrintImage *pi)
 {
     struct ExpCtx *x = user;
@@ -196,8 +228,6 @@ ULONG *html_read_argb(Object *dto, LONG *wp, LONG *hp)
     return pix;
 }
 
-/* Loads the picture 'path' with its original pixels as ARGB (see
- * html_read_argb()).                                                   */
 int html_export_load_image(const char *path, struct HPrintImage *pi)
 {
     Object *dto;
@@ -226,8 +256,6 @@ void html_export_free_image(struct HPrintImage *pi)
     html_export_free_jpeg(pi);
 }
 
-/* If 'path' is a JPEG file, its bytes go to pi->jpeg (passed on to the
- * PDF or PostScript as they are). Returns TRUE if so.                  */
 int html_export_load_jpeg(const char *path, struct HPrintImage *pi)
 {
     UBYTE head[3], *mem;

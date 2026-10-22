@@ -84,7 +84,7 @@ html.gadget/HTML_Visible
     <br clear>) <input> (as boxes; checkboxes and radio buttons with their
     state, read only). Entities of HTML 4 Latin-1 plus numeric
     entities; UTF-8 input is detected and converted to Latin-1. Not
-    supported: CSS, JavaScript, frames, rowspan, floating tables.
+    supported: CSS, JavaScript, frames, floating tables.
 
    STACK
     The gadget swaps to its own stack of 64 KB for the work that needs much

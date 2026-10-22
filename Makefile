@@ -191,6 +191,20 @@ icons:
 dist: all
 	FT=$(FT) python3 tools/mkdist.py
 
+# Documentation (HTML in build/docs, Doxygen on the host; not part of
+# "all"): "docs" covers all sources, "docs-html" and "docs-htmlttf" the
+# public headers of the classes. Every target fails on a missing or wrong
+# comment (amiga-devkit/docs/Dokumentation.md). Left out: the sfdc output
+# (include/clib, proto, inline), FreeType's configuration headers and the
+# generated html_afm.c.
+include $(DEVKIT)/make/docs.mk
+DOCVERSION  := $(shell sed -n 's/^.define LIBVERSION *//p' src/html_private.h).$(shell sed -n 's/^.define LIBREVISION *//p' src/html_private.h)
+DOC_SOURCES := $(filter-out src/html_afm.c,$(wildcard src/*.c src/*.h)) include/gadgets/html.h include/gadgets/htmlttf.h \
+               ttf/ftbase_html.c ttf/ftlibc.c ttf/ftsystem.c ttf/include/ftlibc.h demo/htmldemo.c $(wildcard test/*.c)
+$(eval $(call DOXYGEN_DOCS,docs,html.gadget,$(DOCVERSION),$(DOC_SOURCES),build/docs))
+$(eval $(call DOXYGEN_DOCS,docs-html,html.gadget,$(DOCVERSION),include/gadgets/html.h,build/docs/html.gadget))
+$(eval $(call DOXYGEN_DOCS,docs-htmlttf,htmlttf.gadget,$(DOCVERSION),include/gadgets/html.h include/gadgets/htmlttf.h,build/docs/htmlttf.gadget))
+
 clean:
 	rm -rf build bin dist test/hosttest test/hostprint test/ttfpreview test/ttfprint preview.ppm
 

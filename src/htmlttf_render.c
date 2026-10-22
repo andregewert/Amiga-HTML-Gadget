@@ -1,5 +1,6 @@
-/*
- * htmlttf_render.c - platform independent renderer of htmlttf.gadget
+/**
+ * @file htmlttf_render.c
+ * @brief Platform independent renderer of htmlttf.gadget.
  *
  * Glyphs come from FreeType (anti-aliased, light autohinting) and are
  * cached per font variant and pixel size. Layout items are composited
@@ -12,15 +13,15 @@
 #include "htmlttf_render.h"
 #include FT_SYNTHESIS_H
 
-#define DEF_BG     0xFFFFFFUL
-#define COL_LIGHT  0xE0E0E0UL
-#define COL_DARK   0x808080UL
-#define PEN_TEXT        2
-#define PEN_FILL        5
-#define PEN_FILLTEXT    6
-#define PEN_BACKGROUND  7
+#define DEF_BG     0xFFFFFFUL       /**< page background without a document */
+#define COL_LIGHT  0xE0E0E0UL       /**< light edge of 3D frames */
+#define COL_DARK   0x808080UL       /**< dark edge of 3D frames */
+#define PEN_TEXT        2           /**< DrawInfo TEXTPEN */
+#define PEN_FILL        5           /**< DrawInfo FILLPEN: selection */
+#define PEN_FILLTEXT    6           /**< DrawInfo FILLTEXTPEN: selected text */
+#define PEN_BACKGROUND  7           /**< DrawInfo BACKGROUNDPEN */
 
-/* coverage gamma 1/1.4: gives anti-aliased stems more weight */
+/** Coverage gamma 1/1.4: gives anti-aliased stems more weight. */
 static const unsigned char gamma_tab[256] = {
       0,   5,   8,  11,  13,  15,  18,  20,  22,  23,  25,  27,  29,  30,  32,  34,
      35,  37,  38,  40,  41,  43,  44,  46,  47,  49,  50,  51,  53,  54,  55,  57,
@@ -50,6 +51,12 @@ long tr_level_px(long base, int level)
     return s < 7 ? 7 : s;
 }
 
+/**
+ * @brief Index of a font variant: fixed * 4 + bold * 2 + italic.
+ * @param fixed Fixed width font.
+ * @param style Soft style.
+ * @return 0..TR_NVAR-1.
+ */
 static int var_index(int fixed, int style)
 {
     return (fixed ? 4 : 0) + ((style & HS_BOLD) ? 2 : 0) + ((style & HS_ITALIC) ? 1 : 0);
@@ -160,6 +167,13 @@ void tr_metrics(struct TRender *r, struct HEnv *env)
 /* ------------------------------------------------------------------ */
 /* colours                                                             */
 
+/**
+ * @brief Colour of a link: pressed, visited or normal (the document's
+ *        colours first, then the defaults).
+ * @param r The renderer.
+ * @param link Link index.
+ * @return 0xRRGGBB.
+ */
 static unsigned long link_color(struct TRender *r, long link)
 {
     struct HDoc *doc = r->doc;
@@ -170,6 +184,14 @@ static unsigned long link_color(struct TRender *r, long link)
     return doc->link != COL_NONE ? doc->link : r->link;
 }
 
+/**
+ * @brief Resolve a colour of the layout (COL_LINK, COL_PEN, COL_NONE).
+ * @param r The renderer.
+ * @param col The colour.
+ * @param deflt_pen Pen for COL_NONE.
+ * @param link Link index for COL_LINK.
+ * @return 0xRRGGBB.
+ */
 static unsigned long to_rgb(struct TRender *r, unsigned long col, int deflt_pen, long link)
 {
     if (col == COL_LINK) return link_color(r, link);
@@ -181,6 +203,16 @@ static unsigned long to_rgb(struct TRender *r, unsigned long col, int deflt_pen,
 /* ------------------------------------------------------------------ */
 /* compositing                                                         */
 
+/**
+ * @brief Fill a rectangle (document coordinates, inclusive), clipped to
+ *        the strip.
+ * @param s The strip.
+ * @param x0 Left.
+ * @param y0 Top.
+ * @param x1 Right.
+ * @param y1 Bottom.
+ * @param rgb Colour 0xRRGGBB.
+ */
 static void s_fill(struct TStrip *s, long x0, long y0, long x1, long y1, unsigned long rgb)
 {
     long x, y;
@@ -196,6 +228,13 @@ static void s_fill(struct TStrip *s, long x0, long y0, long x1, long y1, unsigne
     }
 }
 
+/**
+ * @brief Blend two colours.
+ * @param dst Background.
+ * @param src Foreground.
+ * @param a Alpha of the foreground 0..255.
+ * @return The opaque result.
+ */
 static unsigned long mix(unsigned long dst, unsigned long src, unsigned long a)
 {
     unsigned long ia = 255 - a;
@@ -205,7 +244,16 @@ static unsigned long mix(unsigned long dst, unsigned long src, unsigned long a)
     return 0xFF000000UL | (r << 16) | (g << 8) | b;
 }
 
-/* IT_CHECK: a run of pixels blended with its coverage */
+/**
+ * @brief html_span_fn for IT_CHECK: a run of pixels blended with its
+ *        coverage.
+ * @param ctx The strip.
+ * @param x0 First pixel.
+ * @param x1 Last pixel, inclusive.
+ * @param y Row.
+ * @param rgb Colour.
+ * @param alpha Coverage.
+ */
 static void s_span(void *ctx, long x0, long x1, long y, unsigned long rgb, unsigned alpha)
 {
     struct TStrip *s = ctx;
@@ -223,6 +271,14 @@ static void s_span(void *ctx, long x0, long x1, long y, unsigned long rgb, unsig
         *p = alpha >= 255 ? rgb : mix(*p, rgb, alpha);
 }
 
+/**
+ * @brief Draw a glyph with its coverage (gamma corrected).
+ * @param s The strip.
+ * @param g The glyph.
+ * @param x Document x of the bitmap.
+ * @param y Document y of the bitmap.
+ * @param rgb Colour.
+ */
 static void s_glyph(struct TStrip *s, struct TGlyph *g, long x, long y, unsigned long rgb)
 {
     long gx, gy, x0 = x - s->dx, y0 = y - s->dy;
@@ -246,6 +302,19 @@ static void s_glyph(struct TStrip *s, struct TGlyph *g, long x, long y, unsigned
     }
 }
 
+/**
+ * @brief Draw a picture into its box.
+ *
+ * A box of another size than the picture (HEnv.fit_images, width in %)
+ * gets a copy scaled to it, kept in @c fpix until the size changes.
+ *
+ * @param s The strip.
+ * @param pic The picture.
+ * @param x Document x of the box.
+ * @param y Document y.
+ * @param bw Box width.
+ * @param bh Box height.
+ */
 static void s_image(struct TStrip *s, struct TImage *pic, long x, long y, long bw, long bh)
 {
     struct TImage view = *pic, *im = &view;
@@ -290,7 +359,17 @@ static void s_image(struct TStrip *s, struct TImage *pic, long x, long y, long b
     }
 }
 
-/* tiles 'im' over the document rectangle x0..x1/y0..y1, pattern origin ox/oy */
+/**
+ * @brief Tile a picture over a document rectangle.
+ * @param s The strip.
+ * @param im The picture (NULL is allowed).
+ * @param ox Pattern origin x.
+ * @param oy Pattern origin y.
+ * @param x0 Left of the rectangle.
+ * @param y0 Top.
+ * @param x1 Right, inclusive.
+ * @param y1 Bottom, inclusive.
+ */
 static void s_tile(struct TStrip *s, struct TImage *im, long ox, long oy,
                    long x0, long y0, long x1, long y1)
 {
@@ -319,6 +398,16 @@ static void s_tile(struct TStrip *s, struct TImage *im, long ox, long oy,
     }
 }
 
+/**
+ * @brief Draw a 3D frame.
+ * @param s The strip.
+ * @param x Left.
+ * @param y Top.
+ * @param w Width.
+ * @param h Height.
+ * @param light Colour of the top and left edge.
+ * @param dark Colour of the bottom and right edge.
+ */
 static void s_bevel(struct TStrip *s, long x, long y, long w, long h, unsigned long light, unsigned long dark)
 {
     if (w < 2 || h < 2) return;
@@ -328,8 +417,17 @@ static void s_bevel(struct TStrip *s, long x, long y, long w, long h, unsigned l
     s_fill(s, x + w - 1, y + 1, x + w - 1, y + h - 1, dark);
 }
 
-/* 'uend': right end of the underline (reaches the next word of a link);
- * characters [c0, c1) are selected and drawn in 'selrgb'                 */
+/**
+ * @brief Draw a text item with underline and strike-through.
+ * @param r The renderer.
+ * @param s The strip.
+ * @param it The item.
+ * @param rgb Text colour.
+ * @param uend Right end of the underline (reaches the next word of a link).
+ * @param c0 First selected character, -1 if none.
+ * @param c1 Character after the selection.
+ * @param selrgb Colour of the selected characters.
+ */
 static void s_text(struct TRender *r, struct TStrip *s, struct HItem *it, unsigned long rgb, long uend,
                    long c0, long c1, unsigned long selrgb)
 {
