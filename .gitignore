@@ -18,6 +18,7 @@ __pycache__/
 *~
 .DS_Store
 *.info.bak
+/.idea/
 
 # Noto fonts are not part of the repository (about 3 MB); get them from
 # https://notofonts.github.io/ or your distribution and put them into demo/fonts/
