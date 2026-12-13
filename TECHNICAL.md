@@ -89,6 +89,11 @@ Intuition calls a gadget's methods partly on the application's process
   `BitMapScale()`; with a mask on a planar screen the gadget scales and
   makes its own mask, because the datatype's mask does not fit the scaled
   picture there (seen on AGA).
+- html.gadget, RTG screens, pictures with an alpha channel
+  (`PDTA_AlphaChannel`): the remapped bitmap has no alpha and there is no
+  mask, transparent parts are black. The gadget keeps the original pixels
+  (`HImage.argb`, no `bm`) and blends them while drawing
+  (`blend_rp()`: `ReadPixelArray()`/`WritePixelArray()`).
 - html.gadget, palette screens (up to 8 bit): the original pixels are
   kept as ARGB (4 bytes per pixel for as long as the document is loaded),
   scaled in full colour with `html_scale_argb()` (`html_argb.c`) and given
@@ -105,7 +110,23 @@ Intuition calls a gadget's methods partly on the application's process
   independent of the screen.
 - `HTMLM_Export` needs the original pixels; html.gadget keeps only remapped
   pictures on RTG screens, so `html_export_load_image()` loads them again
-  from the file (JPEG files are passed on as they are).
+  from their source (JPEG files are passed on as they are).
+
+- **Where pictures come from** (`html_image.c`, both classes): the contents
+  of a document are not trusted, so a `src` reaches AmigaDOS only through
+  `html_local_path()` (`html_path.c`, host test `test/pathtest.c`) or an
+  answer of `HTML_ImageHook`. Never open a `src` any other way: a `:` opens
+  handlers (`CON:`, `TCP:`) or asks for a volume (`cid:`), and `AddPart()`
+  drops the directory for it. New attributes with a URL go through
+  `html_image_source()` too.
+- Each `src` becomes one `struct HImgSource` (a full path, or a copy of the
+  data the hook passed). The list lives as long as the document, because
+  `HTMLM_Export` loads the pictures again from it.
+- Pictures from memory go through a short-lived file in `T:`, because
+  `DTST_MEMORY` does not work in AmigaOS 3.2 (details in `html_image.c`).
+  A datatype object keeps its file open, so make objects only with
+  `html_image_object()`, dispose them with `html_image_dispose()` and do not
+  keep them: html.gadget copies the bitmap on RTG screens (`keep_copy()`).
 
 ## FreeType (htmlttf.gadget)
 

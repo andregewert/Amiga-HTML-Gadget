@@ -8,6 +8,7 @@
 #ifndef HTML_EXPORT_H
 #define HTML_EXPORT_H
 
+#include "html_image.h"
 #include "html_print.h"
 
 /** Callback: pixels of a picture (HNode.img), see HPrintOpts.image. */
@@ -37,14 +38,14 @@ LONG html_export(struct HDoc *doc, Object *gadget, struct TagItem *tags, const s
                  html_img_fn img, html_free_fn imgfree, void *imguser);
 
 /**
- * @brief Load a picture file with its original pixels (for html.gadget,
+ * @brief Load a picture again with its original pixels (for html.gadget,
  *        which keeps only remapped pictures), and the file's bytes if it
  *        is a JPEG.
- * @param path The file.
+ * @param src Where the picture is.
  * @param[out] pi Gets the pixels (and the JPEG bytes).
  * @return Non-zero on success; free with html_export_free_image().
  */
-int  html_export_load_image(const char *path, struct HPrintImage *pi);
+int  html_export_load_image(struct HImgSource *src, struct HPrintImage *pi);
 
 /**
  * @brief Free what html_export_load_image() loaded.
@@ -53,13 +54,13 @@ int  html_export_load_image(const char *path, struct HPrintImage *pi);
 void html_export_free_image(struct HPrintImage *pi);
 
 /**
- * @brief Load only the bytes of a JPEG file (for htmlttf.gadget, which has
+ * @brief Get only the bytes of a JPEG file (for htmlttf.gadget, which has
  *        the pixels); they are passed on to PDF or PostScript as they are.
- * @param path The file.
+ * @param src Where the picture is.
  * @param[out] pi Gets the bytes in @c jpeg and @c jpeglen, or NULL.
  * @return Non-zero if the file is a JPEG and was read.
  */
-int  html_export_load_jpeg(const char *path, struct HPrintImage *pi);
+int  html_export_load_jpeg(struct HImgSource *src, struct HPrintImage *pi);
 
 /**
  * @brief Free what html_export_load_jpeg() loaded.

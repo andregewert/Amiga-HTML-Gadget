@@ -60,6 +60,7 @@
 #include "html_core.h"
 #include "html_private.h"
 #include "html_export.h"
+#include "html_image.h"
 #include "htmlttf_print.h"
 #include "htmlttf_render.h"
 
@@ -114,10 +115,14 @@ struct HTMLData {
     struct TImage    *images;           /**< pictures of the document */
     struct TImage    *bgimg;            /**< background picture of body (in images) */
     BOOL              loadimages;       /**< HTML_LoadImages */
+    struct Hook      *imagehook;        /**< HTML_ImageHook, or NULL */
+    struct HImgSource *sources;         /**< where the pictures of the current document are */
+    Object           *self;             /**< the gadget (object of the hook) */
+    char              textdir[256];     /**< HTML_BaseDir as set, for HTML_Text */
     LONG              imgtotal;         /**< HTML_ImagesTotal */
     LONG              imgloaded;        /**< HTML_ImagesLoaded */
     char              imgerror[200];    /**< why the first picture failed, "" if none */
-    char              basedir[256];     /**< HTML_BaseDir */
+    char              basedir[256];     /**< directory of the document (HTML_BaseDir, get) */
     STRPTR            linkurl;          /**< HTML_LinkURL */
 
     LONG              top;              /**< HTML_Top */
@@ -1069,99 +1074,25 @@ static void free_images(struct TImage *im)
     }
 }
 
-/**
- * @brief Resolve the src of a picture relative to the document's directory:
- *        data: and remote URLs are refused, file:/// is stripped, ./ and
- *        ../ are resolved, a query or fragment is dropped.
- * @param base Directory of the document, or NULL.
- * @param src The src attribute.
- * @param[out] out Gets the path.
- * @param max Size of @p out.
- * @return FALSE if it is no local file.
- */
-static BOOL resolve_path(CONST_STRPTR base, const char *src, char *out, LONG max)
-{
-    char rel[256];
-    const char *p;
-    LONG n = 0;
-
-    if (!src || !*src || !h_strnicmp(src, "data:", 5)) return FALSE;
-    for (p = src; *p; p++) if (p[0] == ':' && p[1] == '/' && p[2] == '/') break;
-    if (*p) {
-        if (h_strnicmp(src, "file:///", 8)) return FALSE;
-        src += 8;
-    }
-    while (*src && *src != '?' && *src != '#' && n < (LONG)sizeof(rel) - 2) {
-        if (src[0] == '.' && src[1] == '/') { src += 2; continue; }
-        if (src[0] == '.' && src[1] == '.' && src[2] == '/') { rel[n++] = '/'; src += 3; continue; }
-        rel[n++] = *src++;
-    }
-    rel[n] = 0;
-    if (!n) return FALSE;
-    copy_name(out, base ? base : (CONST_STRPTR)"", max);
-    return AddPart((STRPTR)out, (STRPTR)rel, max) ? TRUE : FALSE;
-}
-
 /** State of loading the pictures of a document. */
 struct ImgLoad {
+    struct HImgLoader ld;               /**< finds the files, hook, first error */
     struct TImage *list;                /**< pictures loaded so far */
     struct TImage *bgimg;               /**< background picture of body */
     LONG           total;               /**< pictures in the document */
     LONG           loaded;              /**< pictures loaded */
-    char           err[200];            /**< why the first picture failed */
 };
-
-/**
- * @brief Remember why the first picture failed (HTML_ImageError).
- * @param il The loading state.
- * @param path The picture.
- * @param step What failed.
- * @param code IoErr() or DTERROR_* code.
- */
-static void image_error(struct ImgLoad *il, const char *path, const char *step, LONG code)
-{
-    char reason[100];
-    LONG n = 0;
-    const char *p;
-
-    if (il->err[0]) return;
-    reason[0] = 0;
-    if (code >= DTERROR_UNKNOWN_DATATYPE && DataTypesBase) {
-        CONST_STRPTR fmt = GetDTString(code), file = FilePart((STRPTR)path);
-        LONG k = 0;
-        while (fmt && *fmt && k < (LONG)sizeof(reason) - 1) {
-            if (fmt[0] == '%' && fmt[1] == 's') {
-                CONST_STRPTR f;
-                for (f = file; *f && k < (LONG)sizeof(reason) - 1; f++) reason[k++] = *f;
-                fmt += 2;
-            } else {
-                reason[k++] = *fmt++;
-            }
-        }
-        reason[k] = 0;
-    } else if (code) {
-        Fault(code, NULL, (STRPTR)reason, sizeof(reason));
-    }
-    for (p = path; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    for (p = ": "; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    for (p = step; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    if (reason[0]) {
-        for (p = ": "; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-        for (p = reason; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    }
-    il->err[n] = 0;
-}
 
 /**
  * @brief Load a picture as ARGB (PDTM_READPIXELARRAY), scaled to the size
  *        of the width/height attributes.
  * @param il The loading state.
- * @param path The file.
+ * @param from Where the picture is.
  * @param reqw Requested width, 0 = natural.
  * @param reqh Requested height, 0 = natural.
  * @return The picture, or NULL.
  */
-static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw, LONG reqh)
+static struct TImage *load_image(struct ImgLoad *il, struct HImgSource *from, LONG reqw, LONG reqh)
 {
     struct TImage *im;
     struct BitMapHeader *bmhd = NULL;
@@ -1172,31 +1103,30 @@ static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     UBYTE *lut = NULL;
 
     for (im = il->list; im; im = im->next)
-        if (im->reqw == reqw && im->reqh == reqh && !h_stricmp(im->path, path))
+        if (im->reqw == reqw && im->reqh == reqh && im->from == from)
             return im->pix ? im : NULL;
     if (!(im = AllocVec(sizeof(*im), MEMF_ANY | MEMF_CLEAR))) return NULL;
-    copy_name(im->path, (CONST_STRPTR)path, sizeof(im->path));
+    im->from = from;
     im->reqw = reqw;
     im->reqh = reqh;
     im->next = il->list;
     il->list = im;
 
-    if (!(dto = NewDTObject((APTR)path, DTA_GroupID, GID_PICTURE,
-                            PDTA_DestMode, PMODE_V43, PDTA_Remap, FALSE, TAG_DONE))) {
-        image_error(il, path, "NewDTObject", IoErr());
+    if (!(dto = html_image_object(from, NULL))) {
+        html_image_error(&il->ld, from, "NewDTObject", IoErr());
         return NULL;
     }
     GetDTAttrs(dto, PDTA_BitMapHeader, (ULONG)&bmhd, TAG_DONE);
     if (!bmhd || !bmhd->bmh_Width || !bmhd->bmh_Height) {
-        image_error(il, path, "keine Bildgroesse", 0);
-        DisposeDTObject(dto);
+        html_image_error(&il->ld, from, "keine Bildgroesse", 0);
+        html_image_dispose(from, dto);
         return NULL;
     }
     w = bmhd->bmh_Width;
     h = bmhd->bmh_Height;
     if (!(im->pix = tr_alloc(w * h * 4))) {
-        image_error(il, path, "kein Speicher", 0);
-        DisposeDTObject(dto);
+        html_image_error(&il->ld, from, "kein Speicher", 0);
+        html_image_dispose(from, dto);
         return NULL;
     }
     pa.MethodID = PDTM_READPIXELARRAY;
@@ -1208,10 +1138,10 @@ static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     pa.pbpa_Width = w;
     pa.pbpa_Height = h;
     if (!dm(dto, (Msg)&pa)) {
-        image_error(il, path, "PDTM_READPIXELARRAY", IoErr());
+        html_image_error(&il->ld, from, "PDTM_READPIXELARRAY", IoErr());
         tr_free(im->pix);
         im->pix = NULL;
-        DisposeDTObject(dto);
+        html_image_dispose(from, dto);
         return NULL;
     }
 
@@ -1230,7 +1160,7 @@ static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
         }
         FreeVec(lut);
     }
-    DisposeDTObject(dto);
+    html_image_dispose(from, dto);
     im->opaque = !alpha;
     im->w = w;
     im->h = h;
@@ -1256,41 +1186,40 @@ static struct TImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
  *        and img/input type=image (application's context).
  * @param il The loading state.
  * @param doc The document.
- * @param basedir Directory of the document.
  */
-static void load_images(struct ImgLoad *il, struct HDoc *doc, CONST_STRPTR basedir)
+static void load_images(struct ImgLoad *il, struct HDoc *doc)
 {
     struct TImage *im;
     struct HNode *n = doc->root;
-    char path[256];
+    struct HImgSource *from;
 
     if (!html_open_datatypes()) {
-        copy_name(il->err, (CONST_STRPTR)"datatypes.library nicht gefunden", sizeof(il->err));
+        copy_name(il->ld.err, (CONST_STRPTR)"datatypes.library nicht gefunden", sizeof(il->ld.err));
         return;
     }
     /* page background, tiled in its natural size */
-    if (doc->background && resolve_path(basedir, doc->background, path, sizeof(path))) {
+    if ((from = html_image_source(&il->ld, doc->background, HTMLIMG_Background))) {
         il->total++;
-        if ((il->bgimg = load_image(il, path, 0, 0))) il->loaded++;
+        if ((il->bgimg = load_image(il, from, 0, 0))) il->loaded++;
     }
     while (n) {
-        const char *src, *a;
+        const char *a;
         /* table and cell backgrounds */
         if ((n->tag == T_TABLE || n->tag == T_TD || n->tag == T_TH) &&
-            (src = html_attr(n, "background")) && resolve_path(basedir, src, path, sizeof(path))) {
+            (from = html_image_source(&il->ld, html_attr(n, "background"), HTMLIMG_Background))) {
             il->total++;
-            if ((im = load_image(il, path, 0, 0))) {
+            if ((im = load_image(il, from, 0, 0))) {
                 n->img = im;
                 il->loaded++;
             }
         }
         if ((n->tag == T_IMG || (n->tag == T_INPUT && (a = html_attr(n, "type")) && !h_stricmp(a, "image"))) &&
-            (src = html_attr(n, "src")) && resolve_path(basedir, src, path, sizeof(path))) {
+            (from = html_image_source(&il->ld, html_attr(n, "src"), HTMLIMG_Picture))) {
             LONG w = -1, h = -1;
             if ((a = html_attr(n, "width")) && !h_strchr(a, '%')) w = h_atol(a);
             if ((a = html_attr(n, "height")) && !h_strchr(a, '%')) h = h_atol(a);
             il->total++;
-            if ((im = load_image(il, path, w > 0 ? w : 0, h > 0 ? h : 0))) {
+            if ((im = load_image(il, from, w > 0 ? w : 0, h > 0 ? h : 0))) {
                 n->img = im;
                 n->iw = im->w;
                 n->ih = im->h;
@@ -1338,6 +1267,7 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     struct ParseArgs pa;
     struct ImgLoad il;
     struct TImage *oldimages;
+    struct HImgSource *oldsources;
     STRPTR copy;
 
     if (!src) { src = (CONST_STRPTR)""; len = 0; }
@@ -1354,7 +1284,10 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     load_faces(d, faces_used(pa.doc));
 
     h_memset(&il, 0, sizeof(il));
-    if (d->loadimages) load_images(&il, pa.doc, basedir);
+    il.ld.gadget = d->self;
+    il.ld.hook = d->imagehook;
+    il.ld.basedir = basedir;
+    if (d->loadimages) load_images(&il, pa.doc);
 
     ObtainSemaphore(&d->lock);
     if (d->print) { tp_end(d->print); d->print = NULL; }       /* belongs to the old document */
@@ -1366,10 +1299,12 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     d->doc = pa.doc;
     oldimages = d->images;
     d->images = il.list;
+    oldsources = d->sources;
+    d->sources = il.ld.list;
     d->bgimg = il.bgimg;
     d->imgtotal = il.total;
     d->imgloaded = il.loaded;
-    copy_name(d->imgerror, (CONST_STRPTR)il.err, sizeof(d->imgerror));
+    copy_name(d->imgerror, (CONST_STRPTR)il.ld.err, sizeof(d->imgerror));
     d->source = copy;
     d->laywidth = -1;
     d->top = d->left = 0;
@@ -1381,6 +1316,7 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     copy_name(d->basedir, basedir, sizeof(d->basedir));
     ReleaseSemaphore(&d->lock);
     free_images(oldimages);
+    html_free_sources(oldsources);
     return TRUE;
 }
 
@@ -1475,11 +1411,20 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
     LONG oldtop = d->top, oldleft = d->left;
     ULONG rv = 0;
 
+    /* these apply to HTML_Text/HTML_File in the same call, whatever the order */
+    while ((tag = NextTagItem(&tstate))) {
+        switch (tag->ti_Tag) {
+        case HTML_LoadImages: d->loadimages = tag->ti_Data ? TRUE : FALSE; break;
+        case HTML_ImageHook:  if (!update) d->imagehook = (struct Hook *)tag->ti_Data; break;
+        case HTML_BaseDir:    if (!update) copy_name(d->textdir, (CONST_STRPTR)tag->ti_Data, sizeof(d->textdir)); break;
+        }
+    }
+    tstate = msg->ops_AttrList;
     while ((tag = NextTagItem(&tstate))) {
         ULONG data = tag->ti_Data;
         switch (tag->ti_Tag) {
         case HTML_Text:
-            if (!update) { set_document(d, (CONST_STRPTR)data, -1, (CONST_STRPTR)""); newdoc = TRUE; }
+            if (!update) { set_document(d, (CONST_STRPTR)data, -1, (CONST_STRPTR)d->textdir); newdoc = TRUE; }
             break;
         case HTML_File:
             if (!update) { if (load_file(d, (CONST_STRPTR)data)) newdoc = TRUE; }
@@ -1530,9 +1475,6 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
             d->env.code_style = data ? TRUE : FALSE;
             d->laywidth = -1;
             redo = TRUE;
-            break;
-        case HTML_LoadImages:
-            d->loadimages = data ? TRUE : FALSE;
             break;
         case HTML_Copy:
             if (!update && data) copy_selection(d);
@@ -1608,6 +1550,7 @@ static ULONG get_attr(Class *cl, Object *o, struct opGet *msg)
     case HTML_TableGrid:    *store = d->env.table_grid; return 1;
     case HTML_CodeStyle:    *store = d->env.code_style; return 1;
     case HTML_LoadImages:    *store = d->loadimages; return 1;
+    case HTML_ImageHook:     *store = (ULONG)d->imagehook; return 1;
     case HTML_ImagesTotal:   *store = d->imgtotal; return 1;
     case HTML_ImagesLoaded:  *store = d->imgloaded; return 1;
     case HTML_ImageError:    *store = (ULONG)(d->imgerror[0] ? d->imgerror : NULL); return 1;
@@ -1650,6 +1593,7 @@ static Object *om_new(Class *cl, Object *o, struct opSet *msg)
     if (!(obj = (Object *)dsm(cl, o, (Msg)msg))) return NULL;
     d = INST_DATA(cl, obj);
     h_memset(d, 0, sizeof(*d));
+    d->self = obj;
     InitSemaphore(&d->lock);
     d->laywidth = -1;
     d->activelink = -1;
@@ -1718,6 +1662,7 @@ static void om_dispose(Class *cl, Object *o)
     if (d->lay) html_free_layout(d->lay);
     html_free_doc(d->doc);
     free_images(d->images);
+    html_free_sources(d->sources);
     if (d->source) FreeVec(d->source);
     if (d->seltext) FreeVec(d->seltext);
     call_big_stack(d->stack, done_func, d);
@@ -2003,7 +1948,7 @@ static int export_image(void *user, void *img, struct HPrintImage *pi)
     pi->h = im->h;
     pi->argb = (const unsigned long *)im->pix;
     pi->priv = NULL;
-    html_export_load_jpeg(im->path, pi);
+    html_export_load_jpeg(im->from, pi);
     return 1;
 }
 

@@ -38,10 +38,13 @@
 * Backgrounds: `bgcolor` on `body`, `table`, `tr`, `td`, `th`; tiled background pictures on
   `body` (scrolls with the page), `table`, `td`, `th`.
 * Pictures: `img` (and `input type=image`) in every format a **datatype** is installed for
-  (GIF, IFF, PNG, JPEG …), GIF transparency, PNG alpha (htmlttf.gadget), scaled with
+  (GIF, IFF, PNG, JPEG …), GIF transparency, PNG alpha, scaled with
   `width`/`height`, `alt` text for missing pictures; `align=left/right` lets text flow around
   them (`hspace`, `vspace`, `br clear=left/right/all`). On palette screens pictures are scaled
   in full colour and get the nearest pens, without dithering.
+* Picture sources: on its own the gadget only opens files with a path relative to the document,
+  never devices or URLs; with `HTML_ImageHook` the application supplies pictures as a file or
+  from memory, e.g. the parts of an e-mail (V1.3).
 * Optional GitHub look: thin lines in tables without border, grey code backgrounds, a bar for
   quotes, pictures scaled down to the text width (V1.2).
 * Character set: Latin-1; UTF-8 documents are detected and converted. All HTML 4 Latin-1

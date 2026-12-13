@@ -15,10 +15,11 @@ LIBFLAGS:= -nostartfiles -nostdlib
 DEMOFLAGS := $(CPU) -Os -Wall -fno-common -Iinclude -noixemul -Wl,-u,___stkinit
 
 LIBSRC  := src/html_lib.c src/html_class.c src/html_parse.c src/html_layout.c src/html_select.c src/html_clip.c \
-           src/html_check.c src/html_print.c src/html_afm.c src/html_export.c src/html_argb.c
+           src/html_check.c src/html_print.c src/html_afm.c src/html_export.c src/html_argb.c \
+           src/html_path.c src/html_image.c
 LIBOBJ  := $(LIBSRC:src/%.c=$(B)/%.o)
 
-DEMOFILES := $(addprefix bin/,example.html zweite.html hintergrund.html tabellen.html umfluss.html boing.gif farben.iff papier.gif kachel.gif streifen.gif)
+DEMOFILES := $(addprefix bin/,example.html zweite.html hintergrund.html tabellen.html umfluss.html bildquellen.html boing.gif farben.iff papier.gif kachel.gif streifen.gif)
 FONTFILES := $(patsubst demo/fonts/%,bin/fonts/%,$(wildcard demo/fonts/*))
 
 # shared tools (git submodule): icons, Aminet archive, charcheck
@@ -41,7 +42,7 @@ FTSRC   := ttf/ftbase_html.c $(FT)/src/base/ftinit.c $(FT)/src/base/ftdebug.c \
            $(FT)/src/smooth/smooth.c ttf/ftsystem.c ttf/ftlibc.c
 FTOBJ   := $(addprefix $(B)/ft/,$(notdir $(FTSRC:.c=.o)))
 TTFOBJ  := $(B)/ttf/html_lib.o $(B)/ttf/htmlttf_class.o $(B)/ttf/htmlttf_render.o $(B)/ttf/htmlttf_print.o $(B)/html_parse.o $(B)/html_layout.o $(B)/html_select.o $(B)/html_clip.o $(B)/html_check.o \
-           $(B)/html_print.o $(B)/html_afm.o $(B)/html_export.o $(B)/html_argb.o $(FTOBJ)
+           $(B)/html_print.o $(B)/html_afm.o $(B)/html_export.o $(B)/html_argb.o $(B)/html_path.o $(B)/html_image.o $(FTOBJ)
 
 all: charcheck bin/html.gadget bin/htmlttf.gadget bin/HTMLDemo $(DEMOFILES) $(FONTFILES)
 
@@ -70,7 +71,7 @@ $(B)/ttf/html_lib.o: src/html_lib.c src/html_private.h
 	@mkdir -p $(B)/ttf
 	$(CC) $(CFLAGS) -DHTML_TTF '-DLIBNAME="htmlttf.gadget"' -c $< -o $@
 
-$(B)/ttf/htmlttf_class.o: src/htmlttf_class.c src/htmlttf_render.h src/html_core.h src/html_export.h src/html_print.h src/htmlttf_print.h $(FTCONF) src/html_private.h include/gadgets/html.h include/gadgets/htmlttf.h
+$(B)/ttf/htmlttf_class.o: src/htmlttf_class.c src/htmlttf_render.h src/html_core.h src/html_export.h src/html_image.h src/html_print.h src/htmlttf_print.h $(FTCONF) src/html_private.h include/gadgets/html.h include/gadgets/htmlttf.h
 	@mkdir -p $(B)/ttf
 	$(CC) $(CFLAGS) -DHTML_TTF $(FTDEFS) -c $< -o $@
 
@@ -99,7 +100,7 @@ LATIN1  := $(wildcard src/*.c src/*.h include/*/*.h include/fd/*.fd sfd/*.sfd \
            ttf/*.c ttf/include/*.h doc/*.doc package/* LICENSE Makefile)
 include $(DEVKIT)/make/charcheck.mk
 
-$(B)/%.o: src/%.c src/html_core.h src/html_print.h src/html_export.h src/html_private.h include/gadgets/html.h
+$(B)/%.o: src/%.c src/html_core.h src/html_print.h src/html_export.h src/html_image.h src/html_private.h include/gadgets/html.h
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -117,6 +118,10 @@ bin/HTMLDemo: demo/htmldemo.c include/gadgets/html.h
 # host test of parser and layout engine (Linux/macOS)
 test/hosttest: test/hosttest.c src/html_parse.c src/html_layout.c src/html_select.c src/html_core.h
 	cc -g -Wall -fsanitize=address,undefined -o $@ test/hosttest.c src/html_parse.c src/html_layout.c src/html_select.c
+
+# host test of the check which src attributes are local files
+test/pathtest: test/pathtest.c src/html_path.c src/html_core.h
+	cc -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/pathtest.c src/html_path.c
 
 # host preview of the FreeType renderer: renders a page into preview.ppm
 HOSTFTSRC := ttf/ftbase_html.c $(FT)/src/base/ftinit.c $(FT)/src/base/ftsystem.c $(FT)/src/base/ftdebug.c \
@@ -158,13 +163,14 @@ preview: test/ttfpreview
 	./test/ttfpreview demo/example.html 560 preview.ppm demo/fonts Vera 12
 
 # page:width pairs; the full hosttest output must match test/<page>.expected
-CHECKS  := demo/example.html:400 demo/tabellen.html:400 demo/umfluss.html:400 \
+CHECKS  := demo/example.html:400 demo/tabellen.html:400 demo/umfluss.html:400 demo/bildquellen.html:400 \
            test/floats.html:300 test/rowspan.html:400 test/checkbox.html:400
 
 # the print engine must write PostScript and PDF that Ghostscript reads
 # without complaint (checked only if gs is installed)
-check: test/hosttest test/hostprint
+check: test/hosttest test/hostprint test/pathtest
 	@mkdir -p build/test; fail=0; \
+	./test/pathtest || fail=1; \
 	for t in $(CHECKS); do f=$${t%:*}; w=$${t#*:}; n=$$(basename $$f .html); \
 		if ./test/hosttest $$f $$w > build/test/$$n.out && \
 		   diff -u test/$$n.expected build/test/$$n.out; then echo "ok   $$f"; \
@@ -206,6 +212,6 @@ $(eval $(call DOXYGEN_DOCS,docs-html,html.gadget,$(DOCVERSION),include/gadgets/h
 $(eval $(call DOXYGEN_DOCS,docs-htmlttf,htmlttf.gadget,$(DOCVERSION),include/gadgets/html.h include/gadgets/htmlttf.h,build/docs/htmlttf.gadget))
 
 clean:
-	rm -rf build bin dist test/hosttest test/hostprint test/ttfpreview test/ttfprint preview.ppm
+	rm -rf build bin dist test/hosttest test/hostprint test/pathtest test/ttfpreview test/ttfprint preview.ppm
 
 .PHONY: all clean check check-update preview print-preview print-ttf afm dist icons ttf020

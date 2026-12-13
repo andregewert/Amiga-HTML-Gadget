@@ -112,8 +112,9 @@
  * @brief HTML source to display.
  *
  * The text is copied. ISO-8859-1 or UTF-8 (detected automatically).
- * Relative picture paths are resolved against the current directory. Set
- * it only from the application's process. Getting it returns the copy.
+ * Relative picture paths are resolved against #HTML_BaseDir, by default the
+ * current directory. Set it only from the application's process. Getting
+ * it returns the copy.
  *
  * Type: STRPTR. Applicability: I S G.
  */
@@ -138,16 +139,30 @@
 #define HTML_Title          (HTML_Dummy + 3)
 
 /**
- * @brief Directory part of the last #HTML_File, "" after #HTML_Text.
+ * @brief Directory of the document, for relative pictures and links.
  *
- * Use it to resolve relative links (AddPart()).
+ * Get: the directory part of the last #HTML_File, or what was set for the
+ * last #HTML_Text. Use it to resolve relative links (AddPart()); check
+ * the link first, AddPart() lets a name with ':' replace the directory.
  *
- * Type: STRPTR. Applicability: G.
+ * Set (V1.3): the directory for the pictures of this and every later
+ * #HTML_Text, copied; NULL or "" for the current directory. #HTML_File
+ * always uses the directory of its file.
+ *
+ * Type: STRPTR (up to 255 characters). Applicability: I S (V1.3) G.
+ * Default: "".
  */
 #define HTML_BaseDir        (HTML_Dummy + 20)
 
 /**
  * @brief Load pictures through datatypes.library.
+ *
+ * Only local files are loaded: src and background must be paths relative
+ * to the document (#HTML_BaseDir), "../" is allowed. Anything with a ':'
+ * (http:, cid:, data:, file:, devices and volumes), a leading '/' and "*"
+ * are never opened (V1.3; up to V1.2 absolute paths were). What else is to
+ * be shown has to come from #HTML_ImageHook. FALSE: no pictures at all,
+ * the hook is not called.
  *
  * Pictures are remapped for the gadget's screen; if the document is set
  * before the window is open, the default public screen is assumed. If the
@@ -165,9 +180,84 @@
 #define HTML_LoadImages     (HTML_Dummy + 21)
 
 /**
+ * @brief Hook that decides where each picture comes from (V1.3).
+ *
+ * For pictures that are no local files, e.g. the parts of an e-mail
+ * (cid:), or to check or refuse files. Called for every src of img (and
+ * input type=image) and every background, before the gadget looks for a
+ * file itself, once per document for the same src and type. Object (a2):
+ * the gadget; message (a1): struct HTMLImageMsg. The result is one of
+ * #HTMLIMR_None, #HTMLIMR_Default, #HTMLIMR_File and #HTMLIMR_Memory;
+ * other values count as #HTMLIMR_None. A hook that never returns
+ * #HTMLIMR_Default has full control: the gadget then opens nothing on its
+ * own.
+ *
+ * @code
+ * static ULONG image_hook(struct Hook *h __asm("a0"), Object *gad __asm("a2"),
+ *                         struct HTMLImageMsg *m __asm("a1"))
+ * {
+ *     struct Part *p;
+ *     if (!strnicmp(m->him_Source, "cid:", 4) && (p = find_part(h->h_Data, m->him_Source + 4))) {
+ *         m->him_Data = p->data;             // the decoded PNG, JPEG ... file
+ *         m->him_Length = p->length;
+ *         return HTMLIMR_Memory;
+ *     }
+ *     return HTMLIMR_None;                   // e-mail: no local files
+ * }
+ * @endcode
+ *
+ * The hook runs in OM_NEW/OM_SET on the application's process and stack,
+ * so it may use dos.library, but the application waits for it: do not
+ * load from the network here. Show the document without those pictures
+ * first, fetch them in the background and set the document again. The
+ * hook must not set attributes of the gadget.
+ *
+ * Takes effect for the next document, and for #HTML_Text or #HTML_File in
+ * the same call. An older class ignores the attribute and opens the files
+ * itself, so check that GetAttr() knows it (returns non-zero) before
+ * showing documents that are not trusted.
+ *
+ * Type: struct Hook *. Applicability: I S G. Default: NULL.
+ */
+#define HTML_ImageHook      (HTML_Dummy + 33)
+
+/** Message of #HTML_ImageHook. Read the first three fields, set the others
+ *  for #HTMLIMR_File and #HTMLIMR_Memory. */
+struct HTMLImageMsg {
+    CONST_STRPTR him_Source;        /**< the src attribute as it is in the document, entities decoded */
+    ULONG        him_Type;          /**< #HTMLIMG_Picture or #HTMLIMG_Background */
+    CONST_STRPTR him_Path;          /**< the file #HTMLIMR_Default would load (it need not exist), NULL if src is no relative path */
+    CONST_STRPTR him_File;          /**< set for #HTMLIMR_File: the file, copied (up to 255 characters) */
+    CONST_APTR   him_Data;          /**< set for #HTMLIMR_Memory: the contents of a picture file, copied */
+    ULONG        him_Length;        /**< set for #HTMLIMR_Memory: length of him_Data in bytes */
+};
+
+#define HTMLIMG_Picture     0   /**< him_Type: img or input type=image */
+#define HTMLIMG_Background  1   /**< him_Type: background of body, table, td or th */
+
+/** Result of #HTML_ImageHook: no picture, the gadget shows the alt text. */
+#define HTMLIMR_None        0
+/** Result of #HTML_ImageHook: as without a hook, load him_Path (no picture
+ *  if it is NULL). */
+#define HTMLIMR_Default     1
+/** Result of #HTML_ImageHook: load the file him_File. It is not checked,
+ *  any path is allowed; do not pass him_Source on unchecked. */
+#define HTMLIMR_File        2
+/** Result of #HTML_ImageHook: the picture is in memory, him_Data and
+ *  him_Length, in any format a datatype exists for. The gadget copies it
+ *  when the hook returns and keeps the copy as long as the document (for
+ *  #HTMLM_Export), so the hook may reuse its buffer with the next call.
+ *  For the datatype the gadget writes it to a file in T: that exists only
+ *  while the picture is decoded, as datatypes.library 47.3 cannot read
+ *  pictures from memory (DTST_MEMORY). */
+#define HTMLIMR_Memory      3
+
+/**
  * @brief Number of pictures in the document: img (and input type=image)
- *        with a local src, plus background pictures of body, table, td and
- *        th.
+ *        plus background pictures of body, table, td and th.
+ *
+ * Counted are those the gadget tries to load: with a src that names a
+ * local file (see #HTML_LoadImages) or is accepted by #HTML_ImageHook.
  *
  * Type: LONG. Applicability: G.
  */

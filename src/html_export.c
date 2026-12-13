@@ -31,6 +31,7 @@
 #include "html_print.h"
 #include "html_private.h"
 #include "html_export.h"
+#include "html_image.h"
 
 /** State of an export: output buffer and the caller's callbacks. */
 struct ExpCtx {
@@ -228,24 +229,22 @@ ULONG *html_read_argb(Object *dto, LONG *wp, LONG *hp)
     return pix;
 }
 
-int html_export_load_image(const char *path, struct HPrintImage *pi)
+int html_export_load_image(struct HImgSource *src, struct HPrintImage *pi)
 {
     Object *dto;
     ULONG *pix;
     LONG w, h;
 
     if (!html_open_datatypes()) return 0;
-    if (!(dto = NewDTObject((APTR)path, DTA_GroupID, GID_PICTURE,
-                            PDTA_DestMode, PMODE_V43, PDTA_Remap, FALSE, TAG_DONE)))
-        return 0;
+    if (!(dto = html_image_object(src, NULL))) return 0;
     pix = html_read_argb(dto, &w, &h);
-    DisposeDTObject(dto);
+    html_image_dispose(src, dto);
     if (!pix) return 0;
     pi->w = w;
     pi->h = h;
     pi->argb = (const unsigned long *)pix;
     pi->priv = pix;
-    html_export_load_jpeg(path, pi);
+    html_export_load_jpeg(src, pi);
     return 1;
 }
 
@@ -256,7 +255,7 @@ void html_export_free_image(struct HPrintImage *pi)
     html_export_free_jpeg(pi);
 }
 
-int html_export_load_jpeg(const char *path, struct HPrintImage *pi)
+int html_export_load_jpeg(struct HImgSource *src, struct HPrintImage *pi)
 {
     UBYTE head[3], *mem;
     LONG size;
@@ -264,13 +263,23 @@ int html_export_load_jpeg(const char *path, struct HPrintImage *pi)
 
     pi->jpeg = NULL;
     pi->jpeglen = 0;
-    if (!(fh = Open((STRPTR)path, MODE_OLDFILE))) return 0;
+    pi->jpegpriv = NULL;
+    if (src->mem) {
+        if (src->len > 3 && src->len < 0x1000000 &&
+            src->mem[0] == 0xFF && src->mem[1] == 0xD8 && src->mem[2] == 0xFF) {
+            pi->jpeg = src->mem;
+            pi->jpeglen = src->len;
+        }
+        return pi->jpeg != NULL;
+    }
+    if (!(fh = Open((STRPTR)src->path, MODE_OLDFILE))) return 0;
     if (Read(fh, head, 3) == 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF &&
         Seek(fh, 0, OFFSET_END) >= 0 && (size = Seek(fh, 0, OFFSET_BEGINNING)) > 3 &&
         size < 0x1000000 && (mem = AllocVec(size, MEMF_ANY))) {
         if (Read(fh, mem, size) == size) {
             pi->jpeg = mem;
             pi->jpeglen = size;
+            pi->jpegpriv = mem;
         } else FreeVec(mem);
     }
     Close(fh);
@@ -279,7 +288,8 @@ int html_export_load_jpeg(const char *path, struct HPrintImage *pi)
 
 void html_export_free_jpeg(struct HPrintImage *pi)
 {
-    if (pi->jpeg) FreeVec((APTR)pi->jpeg);
+    if (pi->jpegpriv) FreeVec(pi->jpegpriv);
+    pi->jpegpriv = NULL;
     pi->jpeg = NULL;
     pi->jpeglen = 0;
 }

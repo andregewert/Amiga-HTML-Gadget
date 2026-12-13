@@ -433,6 +433,23 @@ void html_sel_all(struct HSel *s, struct HLayout *lay);
  */
 long html_sel_text(const struct HSel *s, struct HLayout *lay, char *buf);
 
+/**
+ * @brief Path of the local file a src attribute names (html_path.c).
+ *
+ * Accepted are relative paths only: ./ and ../ are resolved, a query or
+ * fragment is dropped. Refused (document contents are not trusted):
+ * anything with a ':' (URLs, cid:, data:, devices, volumes), a leading
+ * '/', the console "*", control characters, directories and paths that do
+ * not fit.
+ *
+ * @param base Directory of the document, "" or NULL for the current one.
+ * @param src The src attribute, or NULL.
+ * @param[out] out Gets the path, "" if refused.
+ * @param max Size of @p out.
+ * @return Non-zero if it names a local file (which need not exist).
+ */
+int html_local_path(const char *base, const char *src, char *out, long max);
+
 /** @name C library replacements (the classes link without a C library) */
 /** @{ */
 

@@ -21,6 +21,7 @@ htmlttf.gadget/HTML_FitImages
 htmlttf.gadget/HTML_Frame
 htmlttf.gadget/HTML_HasSelection
 htmlttf.gadget/HTML_ImageError
+htmlttf.gadget/HTML_ImageHook
 htmlttf.gadget/HTML_ImagesLoaded
 htmlttf.gadget/HTML_ImagesTotal
 htmlttf.gadget/HTML_Left
@@ -75,7 +76,7 @@ htmlttf.gadget/HTML_Visible
     HTML_Left, HTML_TotalWidth, HTML_VisibleWidth, HTML_LinkURL, HTML_Anchor,
     HTML_SystemColors, HTML_Margin, HTML_LineHeight, HTML_AutoAnchors,
     HTML_FitImages, HTML_TableGrid, HTML_CodeStyle, HTML_Frame, HTML_NumLinks,
-    HTML_BaseDir, HTML_LoadImages,
+    HTML_BaseDir, HTML_LoadImages, HTML_ImageHook (V1.3),
     HTML_ImagesTotal, HTML_ImagesLoaded, HTML_ImageError, HTML_Copy,
     HTML_SelectAll, HTML_ClearSelection, HTML_HasSelection,
     HTML_SelectedText, HTMLTTF_FontDir, HTMLTTF_FontSet, HTMLTTF_Size, HTMLTTF_FontSetName
@@ -314,15 +315,21 @@ htmlttf.gadget/HTML_Visible
 htmlttf.gadget/HTML_BaseDir                        htmlttf.gadget/HTML_BaseDir
 
    NAME
-    HTML_BaseDir -- (STRPTR) directory of the last HTML_File (V1)
+    HTML_BaseDir -- (STRPTR) directory of the document (V1)
 
    USAGE
-    (OM_GET)
+    (OM_NEW, OM_SET (V1.3), OM_GET)
 
    FUNCTION
-    The path part of the file loaded with HTML_File, "" after HTML_Text.
-    Use it to resolve relative links (AddPart()).
-htmlttf.gadget/HTML_ClearSelection          htmlttf.gadget/HTML_ClearSelection
+    Get: the path part of the file loaded with HTML_File, or what was set
+    for the last HTML_Text. Use it to resolve relative links (AddPart());
+    check the link first, AddPart() lets a name with ':' replace the
+    directory.
+
+    Set (V1.3): the directory for the pictures of this and every later
+    HTML_Text, up to 255 characters, copied. NULL or "" (default): the
+    current directory. HTML_File always uses the directory of its file.
+htmlttf.gadget/HTML_ClearSelection          htmlttf.gadget/HTML_ClearSelection
 
    NAME
     HTML_ClearSelection -- (BOOL) remove the text selection (V1)
@@ -427,7 +434,58 @@ htmlttf.gadget/HTML_Visible
     NULL if all pictures were loaded, otherwise a text like
     "PROGDIR:x.png: NewDTObject: Unknown data type". Together with
     HTML_ImagesTotal and HTML_ImagesLoaded useful for diagnostics.
-htmlttf.gadget/HTML_ImagesLoaded              htmlttf.gadget/HTML_ImagesLoaded
+htmlttf.gadget/HTML_ImageHook                    htmlttf.gadget/HTML_ImageHook
+
+   NAME
+    HTML_ImageHook -- (struct Hook *) decide where pictures come from (V1.3)
+
+   USAGE
+    (OM_NEW, OM_SET, OM_GET)
+
+   FUNCTION
+    Called for every SRC of <img> (and <input type=image>) and every
+    BACKGROUND before the gadget looks for a file itself, once per document
+    for the same SRC and type. For pictures that are no local files, e.g.
+    the parts of an e-mail (cid:), or to check or refuse files.
+    Object (a2) is the gadget, message (a1) a struct HTMLImageMsg:
+
+    him_Source (CONST_STRPTR) - the SRC as it is in the document
+    him_Type (ULONG) - HTMLIMG_Picture or HTMLIMG_Background
+    him_Path (CONST_STRPTR) - the file HTMLIMR_Default would load, NULL if
+        SRC is no relative path
+    him_File, him_Data, him_Length - set by the hook, see RESULT
+
+    Default NULL. Takes effect for the next document, and for HTML_Text or
+    HTML_File in the same call. Not called if HTML_LoadImages is FALSE.
+
+   RESULT
+    HTMLIMR_None - no picture, the alt text is shown
+    HTMLIMR_Default - as without a hook: load him_Path, if there is one
+    HTMLIMR_File - load the file him_File (any path, up to 255 characters,
+        it is not checked)
+    HTMLIMR_Memory - the contents of a picture file are at him_Data,
+        him_Length bytes, in any format a datatype exists for
+
+    The gadget copies him_File and him_Data when the hook returns.
+
+   NOTES
+    The hook runs on the application's process and stack while the document
+    is set, so it may use dos.library. The application waits for it: do not
+    load from the network in the hook, but show the document without those
+    pictures, fetch them in the background and set the document again. The
+    hook must not set attributes of the gadget.
+
+    Classes before V1.3 ignore the attribute and open the files themselves.
+    Check that GetAttr() knows it (returns non-zero) before showing
+    documents that are not trusted.
+
+    HTMLIMR_Memory: for the datatype the gadget writes the picture to a file
+    in T: that exists only while it is decoded, as datatypes.library 47.3
+    cannot read pictures from memory (DTST_MEMORY).
+
+   SEE ALSO
+    HTML_LoadImages, HTML_BaseDir, gadgets/html.h
+htmlttf.gadget/HTML_ImagesLoaded              htmlttf.gadget/HTML_ImagesLoaded
 
    NAME
     HTML_ImagesLoaded -- (LONG) number of pictures loaded (V1)
@@ -443,7 +501,10 @@ htmlttf.gadget/HTML_Visible
     (OM_GET)
 
    FUNCTION
-    Counts <img> (and <input type=image>) with a local SRC, plus background pictures of <body>, <table>, <td> and <th>.
+    Counts <img> (and <input type=image>) plus background pictures of
+    <body>, <table>, <td> and <th> that the gadget tries to load: with a
+    SRC that names a local file (see HTML_LoadImages) or is accepted by
+    HTML_ImageHook.
 htmlttf.gadget/HTML_Left                              htmlttf.gadget/HTML_Left
 
    NAME
@@ -484,6 +545,13 @@ htmlttf.gadget/HTML_Visible
     (OM_NEW, OM_SET, OM_GET)
 
    FUNCTION
+    Only local files are loaded: SRC and BACKGROUND must be paths relative
+    to the document (HTML_BaseDir), "../" is allowed. Anything with a ':'
+    (http:, cid:, data:, file:, devices and volumes), a leading '/' and "*"
+    are never opened (V1.3; up to V1.2 absolute paths were). Other pictures
+    have to come from HTML_ImageHook. FALSE: no pictures at all, the hook
+    is not called.
+
     Default TRUE. Takes effect for the next document. Pictures are read as ARGB and do not depend on the screen.
 htmlttf.gadget/HTML_Margin                          htmlttf.gadget/HTML_Margin
 
@@ -559,7 +627,8 @@ htmlttf.gadget/HTML_Visible
 
    FUNCTION
     The text is copied. Latin-1 or UTF-8 (detected automatically).
-    Relative picture paths are resolved against the current directory.
+    Relative picture paths are resolved against HTML_BaseDir, by default
+    the current directory.
 htmlttf.gadget/HTML_Title                            htmlttf.gadget/HTML_Title
 
    NAME

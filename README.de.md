@@ -38,10 +38,13 @@ Readme-Dateien, „Über“-Seiten oder kleine Offline-Browser.
 * Hintergründe: `bgcolor` bei `body`, `table`, `tr`, `td`, `th`; gekachelte Hintergrundbilder
   bei `body` (scrollt mit), `table`, `td`, `th`.
 * Bilder: `img` (und `input type=image`) in jedem Format, für das ein **Datatype** installiert
-  ist (GIF, IFF, PNG, JPEG …), GIF-Transparenz, PNG-Alphakanal (htmlttf.gadget), skaliert mit
+  ist (GIF, IFF, PNG, JPEG …), GIF-Transparenz, PNG-Alphakanal, skaliert mit
   `width`/`height`, `alt`-Text für fehlende Bilder; bei `align=left/right` umfließt der Text
   das Bild (`hspace`, `vspace`, `br clear=left/right/all`). Auf Palettenscreens werden Bilder
   in vollen Farben skaliert und bekommen die nächstliegenden Stifte, ohne Dithering.
+* Bildquellen: Von sich aus öffnet das Gadget nur Dateien mit einem Pfad relativ zum Dokument,
+  nie Geräte oder URLs; über `HTML_ImageHook` liefert das Programm Bilder als Datei oder aus dem
+  Speicher, z. B. die Teile einer E-Mail (V1.3).
 * Wahlweise wie bei GitHub: dünne Linien in Tabellen ohne Rahmen, grauer Hintergrund für
   Code, Balken bei Zitaten, Bilder auf Textbreite verkleinert (V1.2).
 * Zeichensatz: Latin-1; UTF-8 wird erkannt und umgewandelt. Alle HTML-4-Latin-1-Entities,

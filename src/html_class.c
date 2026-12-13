@@ -14,7 +14,8 @@
  * matching size is preferred over the often small system font.
  *
  * Pictures (load_image()): on RTG screens remapped by the datatype and
- * scaled with PDTM_SCALE or BitMapScale(); on palette screens kept as
+ * scaled with PDTM_SCALE or BitMapScale(), with an alpha channel kept as
+ * ARGB and blended while drawing (blend_rp()); on palette screens kept as
  * ARGB and given pens per pixel (argb_image()). Contexts, locking and
  * pictures across the modules: TECHNICAL.md.
  *
@@ -64,6 +65,7 @@
 #include "html_core.h"
 #include "html_private.h"
 #include "html_export.h"
+#include "html_image.h"
 #include "html_print.h"
 
 #define LAYOUT_STACK  (64 * 1024)   /**< private stack for parsing, layout and export */
@@ -79,7 +81,7 @@
 /** A picture loaded through datatypes.library for an img (HNode.img). */
 struct HImage {
     struct HImage *next;             /**< next picture of the document */
-    char           path[256];        /**< file it was loaded from */
+    struct HImgSource *from;         /**< where it was loaded from */
     LONG           reqw;             /**< width requested by the width attribute (0 = natural) */
     LONG           reqh;             /**< height requested by the height attribute (0 = natural) */
     Object        *dto;              /**< the datatype object (RTG screens), or NULL */
@@ -100,6 +102,10 @@ struct HImage {
     ULONG         *pix;
     LONG           pw;               /**< width of pix */
     LONG           ph;               /**< height of pix */
+    /** RTG screens, pictures with an alpha channel: w x h pixels that
+     *  blend_rp() mixes with the background; there is no bm then. The
+     *  same memory as pix if the picture is not scaled. */
+    ULONG         *argb;
 };
 
 /** A colour of the document and its pen. */
@@ -125,10 +131,14 @@ struct HTMLData {
     struct HImage    *images;            /**< pictures of the current document */
     struct HImage    *bgimg;             /**< background picture of body (in images) */
     BOOL              loadimages;        /**< HTML_LoadImages */
+    struct Hook      *imagehook;         /**< HTML_ImageHook, or NULL */
+    struct HImgSource *sources;          /**< where the pictures of the current document are */
+    Object           *self;              /**< the gadget (object of the hook) */
+    char              textdir[256];      /**< HTML_BaseDir as set, for HTML_Text */
     LONG              imgtotal;          /**< HTML_ImagesTotal */
     LONG              imgloaded;         /**< HTML_ImagesLoaded */
     char              imgerror[200];     /**< why the first picture failed, "" if none */
-    char              basedir[256];      /**< HTML_BaseDir */
+    char              basedir[256];      /**< directory of the document (HTML_BaseDir, get) */
     STRPTR            linkurl;           /**< HTML_LinkURL */
 
     LONG              top;               /**< HTML_Top */
@@ -913,6 +923,49 @@ static void bevel(struct RastPort *rp, LONG x, LONG y, LONG w, LONG h, LONG ligh
 }
 
 /**
+ * @brief Draw a part of a picture with an alpha channel (HImage.argb):
+ *        mixes it with what is in the RastPort (RTG screens).
+ *
+ * May run in input.device context; cybergraphics.library was opened when
+ * the picture was loaded. Nothing is drawn without memory.
+ *
+ * @param rp The RastPort.
+ * @param im The picture.
+ * @param sx Left of the part in the picture.
+ * @param sy Top of the part in the picture.
+ * @param x Left in the RastPort.
+ * @param y Top in the RastPort.
+ * @param w Width.
+ * @param h Height.
+ */
+static void blend_rp(struct RastPort *rp, struct HImage *im, LONG sx, LONG sy, LONG x, LONG y, LONG w, LONG h)
+{
+    LONG band = h < 32 ? h : 32, row, n, i, k;
+    ULONG *buf = AllocVec(w * band * 4, MEMF_ANY);
+
+    if (!buf) return;
+    for (row = 0; row < h; row += n) {
+        n = h - row < band ? h - row : band;
+        ReadPixelArray(buf, 0, 0, w * 4, rp, x, y + row, w, n, RECTFMT_ARGB);
+        for (k = 0; k < n; k++) {
+            const ULONG *s = im->argb + (sy + row + k) * im->w + sx;
+            ULONG *p = buf + k * w;
+            for (i = 0; i < w; i++, s++, p++) {
+                ULONG c = *s, al = c >> 24, b = *p;
+                if (al == 255) *p = c;
+                else if (al) {
+                    al += al >> 7;              /* 0..256 */
+                    *p = ((((c & 0xFF00FFUL) * al + (b & 0xFF00FFUL) * (256 - al)) >> 8) & 0xFF00FFUL) |
+                         ((((c & 0x00FF00UL) >> 8) * al + ((b & 0x00FF00UL) >> 8) * (256 - al)) & 0x00FF00UL);
+                }
+            }
+        }
+        WritePixelArray(buf, 0, 0, w * 4, rp, x, y + row, w, n, RECTFMT_ARGB);
+    }
+    FreeVec(buf);
+}
+
+/**
  * @brief Tile a background picture over a RastPort rectangle (already
  *        clipped to the visible area).
  * @param rp The RastPort.
@@ -938,7 +991,9 @@ static void tile_rp(struct RastPort *rp, struct HImage *im, LONG ox, LONG oy,
             LONG ex = tx + im->w - 1 > x1 ? x1 : tx + im->w - 1;
             LONG ey = ty + im->h - 1 > y1 ? y1 : ty + im->h - 1;
             if (ex < bx || ey < by) continue;
-            if (im->mask)
+            if (im->argb)
+                blend_rp(rp, im, bx - tx, by - ty, bx, by, ex - bx + 1, ey - by + 1);
+            else if (im->mask)
                 BltMaskBitMapRastPort(im->bm, bx - tx, by - ty, rp, bx, by, ex - bx + 1, ey - by + 1,
                                       0xE0, im->mask);
             else
@@ -955,7 +1010,7 @@ static void tile_rp(struct RastPort *rp, struct HImage *im, LONG ox, LONG oy,
  */
 static BOOL image_usable(struct HImage *im, struct GadgetInfo *gi)
 {
-    return im && im->bm && im->scr == gi->gi_Screen;
+    return im && (im->bm || im->argb) && im->scr == gi->gi_Screen;
 }
 
 /** IT_CHECK without blending: the pixels covered at least half */
@@ -1108,8 +1163,8 @@ static void draw_content(struct HTMLData *d, struct GadgetInfo *gi, struct RastP
         case IT_IMAGE: {
             struct HImage *im = it->img;
             /* a box of another size (HTML_FitImages, width in %) */
-            if (im && im->bm && !im->tile && (it->w != im->w || it->h != im->h)) im = fit_image(d, im, it->w, it->h);
-            if (im && im->bm && im->scr == gi->gi_Screen) {
+            if (im && (im->bm || im->argb) && !im->tile && (it->w != im->w || it->h != im->h)) im = fit_image(d, im, it->w, it->h);
+            if (image_usable(im, gi)) {
                 LONG sx = 0, sy = 0, bx = x, by = y;
                 LONG w = it->w < im->w ? it->w : im->w, h = it->h < im->h ? it->h : im->h;
                 if (bx < ox) { sx += ox - bx; w -= ox - bx; bx = ox; }
@@ -1117,7 +1172,9 @@ static void draw_content(struct HTMLData *d, struct GadgetInfo *gi, struct RastP
                 if (bx + w > ox + d->visw) w = ox + d->visw - bx;
                 if (by + h > oy + d->vish) h = oy + d->vish - by;
                 if (w > 0 && h > 0) {
-                    if (im->mask)
+                    if (im->argb)
+                        blend_rp(rp, im, sx, sy, bx, by, w, h);
+                    else if (im->mask)
                         BltMaskBitMapRastPort(im->bm, sx, sy, rp, bx, by, w, h, 0xE0, im->mask);
                     else
                         BltBitMapRastPort(im->bm, sx, sy, rp, bx, by, w, h, 0xC0);
@@ -1324,107 +1381,23 @@ static void free_images(struct HImage *im)
             if (im->ownmaskvec) FreeVec(im->ownmask);
             else FreeRaster(im->ownmask, im->maskw, im->maskh);
         }
-        if (im->dto) DisposeDTObject(im->dto);
+        if (im->dto) html_image_dispose(im->from, im->dto);
+        if (im->argb && im->argb != im->pix) FreeVec(im->argb);
         if (im->pix) FreeVec(im->pix);
         FreeVec(im);
         im = next;
     }
 }
 
-/**
- * @brief Build an AmigaDOS path for the src of a picture relative to the
- *        document's directory: data: and remote URLs are refused,
- *        file:/// is stripped, ./ and ../ are resolved, a query or fragment
- *        is dropped. An existing file gets its full path: HTMLM_Export
- *        loads the pictures again later, when the current directory may be
- *        another one.
- * @param base Directory of the document, or NULL.
- * @param src The src attribute.
- * @param[out] out Gets the path.
- * @param max Size of @p out.
- * @return FALSE if it is no local file.
- */
-static BOOL resolve_path(CONST_STRPTR base, const char *src, char *out, LONG max)
-{
-    char rel[256];
-    const char *p;
-    LONG n = 0;
-    BPTR lock;
-
-    if (!src || !*src || !h_strnicmp(src, "data:", 5)) return FALSE;
-    for (p = src; *p; p++) if (p[0] == ':' && p[1] == '/' && p[2] == '/') break;
-    if (*p) {
-        if (h_strnicmp(src, "file:///", 8)) return FALSE;     /* http:// etc. */
-        src += 8;                                               /* file:///Work/x -> Work/x */
-    }
-    while (*src && *src != '?' && *src != '#' && n < (LONG)sizeof(rel) - 2) {
-        if (src[0] == '.' && src[1] == '/') { src += 2; continue; }
-        if (src[0] == '.' && src[1] == '.' && src[2] == '/') { rel[n++] = '/'; src += 3; continue; }
-        rel[n++] = *src++;
-    }
-    rel[n] = 0;
-    if (!n) return FALSE;
-    copy_name(out, base ? base : (CONST_STRPTR)"", max);
-    if (!AddPart((STRPTR)out, (STRPTR)rel, max)) return FALSE;
-    if ((lock = Lock((STRPTR)out, SHARED_LOCK))) {
-        if (NameFromLock(lock, (STRPTR)rel, sizeof(rel))) copy_name(out, (CONST_STRPTR)rel, max);
-        UnLock(lock);
-    }
-    return TRUE;
-}
-
 /** State of loading the pictures of a document. */
 struct ImgLoad {
     struct HTMLData *d;                 /**< the gadget (picture pens) */
+    struct HImgLoader ld;               /**< finds the files, hook, first error */
     struct HImage *list;                /**< pictures loaded so far */
     struct HImage *bgimg;               /**< background picture of body */
     LONG           total;               /**< pictures in the document */
     LONG           loaded;              /**< pictures loaded */
-    char           err[200];            /**< why the first picture failed */
 };
-
-/**
- * @brief Remember why the first picture failed (HTML_ImageError) as
- *        "path: step: reason".
- * @param il The loading state.
- * @param path The picture.
- * @param step What failed.
- * @param code IoErr() or DTERROR_* code.
- */
-static void image_error(struct ImgLoad *il, const char *path, const char *step, LONG code)
-{
-    char reason[100];
-    LONG n = 0;
-    const char *p;
-
-    if (il->err[0]) return;          /* keep the first error */
-    reason[0] = 0;
-    if (code >= DTERROR_UNKNOWN_DATATYPE && DataTypesBase) {
-        /* some datatypes texts are format strings ("... %s ...") */
-        CONST_STRPTR fmt = GetDTString(code), file = FilePart((STRPTR)path);
-        LONG k = 0;
-        while (fmt && *fmt && k < (LONG)sizeof(reason) - 1) {
-            if (fmt[0] == '%' && fmt[1] == 's') {
-                CONST_STRPTR f;
-                for (f = file; *f && k < (LONG)sizeof(reason) - 1; f++) reason[k++] = *f;
-                fmt += 2;
-            } else {
-                reason[k++] = *fmt++;
-            }
-        }
-        reason[k] = 0;
-    }
-    else if (code)
-        Fault(code, NULL, (STRPTR)reason, sizeof(reason));
-    for (p = path; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    for (p = ": "; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    for (p = step; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    if (reason[0]) {
-        for (p = ": "; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-        for (p = reason; *p && n < (LONG)sizeof(il->err) - 1; p++) il->err[n++] = *p;
-    }
-    il->err[n] = 0;
-}
 
 /* ------------------------------------------------------------------ */
 /* pictures on palette screens                                         */
@@ -1566,6 +1539,55 @@ out:
     if (chunky) FreeVec(chunky);
     if (scaled) FreeVec(scaled);
     return ok;
+}
+
+/**
+ * @brief Make im->argb of w x h from the original pixels (RTG screens,
+ *        pictures with an alpha channel).
+ * @param im The picture, gets argb, w and h; argb is @p pix itself if the
+ *        size is the same.
+ * @param pix The original pixels.
+ * @param pw Their width.
+ * @param ph Their height.
+ * @param w New width.
+ * @param h New height.
+ * @return FALSE without memory.
+ */
+static BOOL alpha_image(struct HImage *im, ULONG *pix, LONG pw, LONG ph, LONG w, LONG h)
+{
+    ULONG *p = pix;
+
+    if (w != pw || h != ph) {
+        if (!(p = AllocVec(w * h * 4, MEMF_ANY))) return FALSE;
+        html_scale_argb((const unsigned int *)pix, pw, ph, (unsigned int *)p, w, h);
+    }
+    im->argb = p;
+    im->w = w;
+    im->h = h;
+    return TRUE;
+}
+
+/**
+ * @brief The original pixels of a picture object for blend_rp(), if it has
+ *        an alpha channel and the screen is an RTG screen.
+ * @param dto The object, not laid out yet.
+ * @param scr The screen.
+ * @param[out] wp Gets the width.
+ * @param[out] hp Gets the height.
+ * @return The pixels (FreeVec()), NULL if the picture is opaque or the
+ *         pixels cannot be had: it is drawn as bitmap then.
+ */
+static ULONG *alpha_pixels(Object *dto, struct Screen *scr, LONG *wp, LONG *hp)
+{
+    ULONG alpha = 0, *pix;
+    LONG i, n;
+
+    if (GetDTAttrs(dto, PDTA_AlphaChannel, (ULONG)&alpha, TAG_DONE) != 1 || !alpha) return NULL;
+    if (!html_open_cybergfx() || !GetCyberMapAttr(scr->RastPort.BitMap, CYBRMATTR_ISCYBERGFX)) return NULL;
+    if (!(pix = html_read_argb(dto, wp, hp))) return NULL;
+    for (i = 0, n = *wp * *hp; i < n; i++) if ((pix[i] >> 24) != 255) return pix;
+    FreeVec(pix);                       /* a PNG with a channel, but nothing transparent */
+    return NULL;
 }
 
 /**
@@ -1742,6 +1764,22 @@ static struct HImage *fit_image(struct HTMLData *d, struct HImage *im, LONG w, L
     f->ownmask = NULL;
     f->ownmaskvec = FALSE;
     f->fit = NULL;
+    f->argb = NULL;
+    if (im->argb) {                 /* alpha channel, RTG screen: likewise */
+        if (!alpha_image(f, im->pix, im->pw, im->ph, w, h)) {
+            FreeVec(f);
+            return im;
+        }
+        if (f->argb == im->pix) {   /* the natural size: belongs to im */
+            if (!(f->argb = AllocVec(w * h * 4, MEMF_ANY))) {
+                FreeVec(f);
+                return im;
+            }
+            h_memcpy(f->argb, im->pix, w * h * 4);
+        }
+        im->fit = f;
+        return f;
+    }
     if (im->pix) {                  /* palette screen: from the original pixels */
         if (!argb_image(d, im->scr, f, im->pix, im->pw, im->ph, w, h)) {
             FreeVec(f);
@@ -1779,10 +1817,46 @@ static void expand_tile(struct HImage *im)
         for (x = 0; x < nw; x += im->w)
             BltBitMap(im->bm, 0, 0, dst, x, y, im->w, im->h, 0xC0, 0xFF, NULL);
     WaitBlit();
+    if (im->ownbm) FreeBitMap(im->ownbm);
     im->ownbm = dst;
     im->bm = dst;
     im->w = nw;
     im->h = nh;
+}
+
+/**
+ * @brief Keep a picture without its datatype object, in bitmaps of our own
+ *        (RTG screens).
+ *
+ * For pictures from memory: their object keeps the file in T: open. If
+ * there is no memory the object stays, the file is deleted with it.
+ *
+ * @param im The picture.
+ */
+static void keep_copy(struct HImage *im)
+{
+    if (!im->dto || im->w < 1 || im->h < 1) return;
+    if (!im->ownbm) {
+        struct BitMap *bm = AllocBitMap(im->w, im->h, GetBitMapAttr(im->bm, BMA_DEPTH), BMF_MINPLANES, im->bm);
+        PLANEPTR mask = NULL;
+
+        if (!bm) return;
+        if (im->mask) {                 /* same layout as in scale_image() */
+            if (!(mask = AllocRaster(im->w, im->h))) {
+                FreeBitMap(bm);
+                return;
+            }
+            h_memcpy(mask, im->mask, RASSIZE(im->w, im->h));
+        }
+        BltBitMap(im->bm, 0, 0, bm, 0, 0, im->w, im->h, 0xC0, 0xFF, NULL);
+        WaitBlit();
+        im->ownbm = im->bm = bm;
+        im->ownmask = im->mask = mask;
+        im->maskw = im->w;
+        im->maskh = im->h;
+    }
+    html_image_dispose(im->from, im->dto);      /* scale_image() and expand_tile() leave nothing of it in use */
+    im->dto = NULL;
 }
 
 /** @brief Is it a screen with planar bitmaps (OCS/ECS/AGA), not RTG? @param scr The screen. @return TRUE if it is. */
@@ -1796,14 +1870,14 @@ static BOOL planar_screen(struct Screen *scr)
  *        pens by argb_image(); else remapped by the datatype and scaled
  *        with PDTM_SCALE or BitMapScale().
  * @param il The loading state.
- * @param path The file.
+ * @param from Where the picture is.
  * @param reqw Requested width, 0 = natural.
  * @param reqh Requested height, 0 = natural.
  * @param scr The screen.
- * @param tile A background tile (stays remapped by the datatype).
+ * @param tile A background tile (a file stays remapped by the datatype).
  * @return The picture, or NULL.
  */
-static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw, LONG reqh,
+static struct HImage *load_image(struct ImgLoad *il, struct HImgSource *from, LONG reqw, LONG reqh,
                                  struct Screen *scr, BOOL tile)
 {
     struct HImage **list = &il->list;
@@ -1813,11 +1887,11 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     struct BitMap *bm = NULL;
 
     for (im = *list; im; im = im->next)
-        if (im->reqw == reqw && im->reqh == reqh && im->tile == tile && !h_stricmp(im->path, path))
-            return im->bm ? im : NULL;
+        if (im->reqw == reqw && im->reqh == reqh && im->tile == tile && im->from == from)
+            return im->bm || im->argb ? im : NULL;
 
     if (!(im = AllocVec(sizeof(*im), MEMF_ANY | MEMF_CLEAR))) return NULL;
-    copy_name(im->path, (CONST_STRPTR)path, sizeof(im->path));
+    im->from = from;
     im->reqw = reqw;
     im->reqh = reqh;
     im->tile = tile;
@@ -1826,19 +1900,19 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     *list = im;
 
     /* palette screens: the original pixels, scaled and given pens by us
-     * (see argb_image()); background tiles as before                  */
-    if (!tile && il->d && palette_screen(scr)) {
-        Object *dto = NewDTObject((APTR)path, DTA_GroupID, GID_PICTURE,
-                                  PDTA_DestMode, PMODE_V43, PDTA_Remap, FALSE, TAG_DONE);
+     * (see argb_image()); background tiles as before, except from memory,
+     * as only RTG screens can do without the object (keep_copy())     */
+    if ((!tile || from->mem) && il->d && palette_screen(scr)) {
+        Object *dto = html_image_object(from, NULL);
         LONG pw = 0, ph = 0, tw, th;
         if (!dto) {
-            image_error(il, path, "NewDTObject", IoErr());
+            html_image_error(&il->ld, from, "NewDTObject", IoErr());
             return NULL;
         }
         im->pix = html_read_argb(dto, &pw, &ph);
-        DisposeDTObject(dto);
+        html_image_dispose(from, dto);
         if (!im->pix) {
-            image_error(il, path, "PDTM_READPIXELARRAY", IoErr());
+            html_image_error(&il->ld, from, "PDTM_READPIXELARRAY", IoErr());
             return NULL;
         }
         im->pw = pw;
@@ -1848,29 +1922,50 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
         th = reqh > 0 ? reqh : reqw > 0 ? ph * reqw / pw : ph;
         if (tw < 1 || th < 1 || tw > 4000 || th > 4000) { tw = pw; th = ph; }
         if (!argb_image(il->d, scr, im, im->pix, pw, ph, tw, th)) {
-            image_error(il, path, "argb_image", ERROR_NO_FREE_STORE);
+            html_image_error(&il->ld, from, "argb_image", ERROR_NO_FREE_STORE);
             return NULL;
         }
+        if (tile) expand_tile(im);
         return im;
     }
 
-    im->dto = NewDTObject((APTR)path,
-        DTA_GroupID,           GID_PICTURE,
-        PDTA_Remap,            TRUE,
-        PDTA_Screen,           (ULONG)scr,
-        PDTA_DestMode,         PMODE_V43,
-        PDTA_UseFriendBitMap,  TRUE,
-        PDTA_FreeSourceBitMap, TRUE,
-        OBP_Precision,         PRECISION_IMAGE,
-        TAG_DONE);
+    im->dto = html_image_object(from, scr);
     if (!im->dto) {
-        image_error(il, path, "NewDTObject", IoErr());
+        html_image_error(&il->ld, from, "NewDTObject", IoErr());
         return NULL;
     }
     GetDTAttrs(im->dto, PDTA_BitMapHeader, (ULONG)&bmhd, TAG_DONE);
     if (bmhd) {
         im->w = bmhd->bmh_Width;
         im->h = bmhd->bmh_Height;
+    }
+
+    /* alpha channel: the remapped bitmap has none (its transparent parts
+     * are black), so the gadget keeps the pixels and blends them       */
+    if ((im->pix = alpha_pixels(im->dto, scr, &im->pw, &im->ph))) {
+        LONG pw = im->pw, ph = im->ph, tw, th;
+        html_image_dispose(from, im->dto);
+        im->dto = NULL;
+        tw = reqw > 0 ? reqw : reqh > 0 ? pw * reqh / ph : pw;
+        th = reqh > 0 ? reqh : reqw > 0 ? ph * reqw / pw : ph;
+        if (tw < 1 || th < 1 || tw > 4000 || th > 4000) { tw = pw; th = ph; }
+        if (tile && (pw < 64 || ph < 64)) {     /* fewer, bigger tiles, as expand_tile() */
+            LONG bw = pw * ((128 + pw - 1) / pw), bh = ph * ((128 + ph - 1) / ph), tx, ty;
+            ULONG *big = AllocVec(bw * bh * 4, MEMF_ANY);
+            if (big) {
+                for (ty = 0; ty < bh; ty++)
+                    for (tx = 0; tx < bw; tx++) big[ty * bw + tx] = im->pix[(ty % ph) * pw + tx % pw];
+                im->argb = big;
+                im->w = bw;
+                im->h = bh;
+                return im;
+            }
+        }
+        if (!alpha_image(im, im->pix, pw, ph, tw, th)) {
+            html_image_error(&il->ld, from, "alpha_image", ERROR_NO_FREE_STORE);
+            return NULL;
+        }
+        return im;
     }
 
     /* width/height attributes: let the datatype scale (V45+); if it
@@ -1899,8 +1994,12 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
                PDTA_MaskPlane, (ULONG)&im->mask, TAG_DONE);
     if (!bm) GetDTAttrs(im->dto, PDTA_BitMap, (ULONG)&bm, TAG_DONE);
     if (!bm) {
-        image_error(il, path, "DTM_PROCLAYOUT liefert keine Bitmap", IoErr());
+        html_image_error(&il->ld, from, "DTM_PROCLAYOUT liefert keine Bitmap", IoErr());
         im->mask = NULL;
+        if (from->mem) {
+            html_image_dispose(from, im->dto);
+            im->dto = NULL;
+        }
         return NULL;
     }
     im->bm = bm;
@@ -1911,6 +2010,7 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
     if (im->h > (LONG)GetBitMapAttr(im->bm, BMA_HEIGHT)) im->h = GetBitMapAttr(im->bm, BMA_HEIGHT);
     if (tile) {
         expand_tile(im);
+        if (from->mem) keep_copy(im);
         return im;
     }
 
@@ -1921,6 +2021,7 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
         if (tw > 0 && th > 0 && tw <= 4000 && th <= 4000 && (tw != im->w || th != im->h))
             scale_image(im, tw, th);
     }
+    if (from->mem) keep_copy(im);
     return im;
 }
 
@@ -1929,42 +2030,41 @@ static struct HImage *load_image(struct ImgLoad *il, const char *path, LONG reqw
  *        and img/input type=image (application's context).
  * @param il The loading state.
  * @param doc The document.
- * @param basedir Directory of the document.
  * @param scr The screen to remap for.
  */
-static void load_images(struct ImgLoad *il, struct HDoc *doc, CONST_STRPTR basedir, struct Screen *scr)
+static void load_images(struct ImgLoad *il, struct HDoc *doc, struct Screen *scr)
 {
     struct HImage *im;
     struct HNode *n = doc->root;
-    char path[256];
+    struct HImgSource *from;
 
     if (!html_open_datatypes()) {
-        copy_name(il->err, "datatypes.library nicht gefunden", sizeof(il->err));
+        copy_name(il->ld.err, "datatypes.library nicht gefunden", sizeof(il->ld.err));
         return;
     }
     /* page background, tiled in its natural size */
-    if (doc->background && resolve_path(basedir, doc->background, path, sizeof(path))) {
+    if ((from = html_image_source(&il->ld, doc->background, HTMLIMG_Background))) {
         il->total++;
-        if ((il->bgimg = load_image(il, path, 0, 0, scr, TRUE))) il->loaded++;
+        if ((il->bgimg = load_image(il, from, 0, 0, scr, TRUE))) il->loaded++;
     }
     while (n) {
-        const char *src, *a;
+        const char *a;
         /* table and cell backgrounds */
         if ((n->tag == T_TABLE || n->tag == T_TD || n->tag == T_TH) &&
-            (src = html_attr(n, "background")) && resolve_path(basedir, src, path, sizeof(path))) {
+            (from = html_image_source(&il->ld, html_attr(n, "background"), HTMLIMG_Background))) {
             il->total++;
-            if ((im = load_image(il, path, 0, 0, scr, TRUE))) {
+            if ((im = load_image(il, from, 0, 0, scr, TRUE))) {
                 n->img = im;
                 il->loaded++;
             }
         }
         if ((n->tag == T_IMG || (n->tag == T_INPUT && (a = html_attr(n, "type")) && !h_stricmp(a, "image"))) &&
-            (src = html_attr(n, "src")) && resolve_path(basedir, src, path, sizeof(path))) {
+            (from = html_image_source(&il->ld, html_attr(n, "src"), HTMLIMG_Picture))) {
             LONG w = -1, h = -1;
             if ((a = html_attr(n, "width")) && !h_strchr(a, '%')) w = h_atol(a);
             if ((a = html_attr(n, "height")) && !h_strchr(a, '%')) h = h_atol(a);
             il->total++;
-            if ((im = load_image(il, path, w > 0 ? w : 0, h > 0 ? h : 0, scr, FALSE))) {
+            if ((im = load_image(il, from, w > 0 ? w : 0, h > 0 ? h : 0, scr, FALSE))) {
                 n->img = im;
                 n->iw = im->w;
                 n->ih = im->h;
@@ -2013,6 +2113,7 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     struct ParseArgs pa;
     struct ImgLoad il;
     struct HImage *oldimages;
+    struct HImgSource *oldsources;
     STRPTR copy;
 
     if (!src) { src = (CONST_STRPTR)""; len = 0; }
@@ -2032,6 +2133,9 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     /* pictures are remapped for the gadget's screen; before the window is
      * open that is the default public screen                             */
     h_memset(&il, 0, sizeof(il));
+    il.ld.gadget = d->self;
+    il.ld.hook = d->imagehook;
+    il.ld.basedir = basedir;
     il.d = d;
     /* the page background and the light colours first: the pictures
      * may take the free pens                                           */
@@ -2050,11 +2154,11 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     }
     if (d->loadimages) {
         if (gi && gi->gi_Screen) {
-            load_images(&il, pa.doc, basedir, gi->gi_Screen);
+            load_images(&il, pa.doc, gi->gi_Screen);
         } else {
             struct Screen *scr = LockPubScreen(NULL);
             if (scr) {
-                load_images(&il, pa.doc, basedir, scr);
+                load_images(&il, pa.doc, scr);
                 UnlockPubScreen(NULL, scr);
             }
         }
@@ -2070,10 +2174,12 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     d->doc = pa.doc;
     oldimages = d->images;
     d->images = il.list;
+    oldsources = d->sources;
+    d->sources = il.ld.list;
     d->bgimg = il.bgimg;
     d->imgtotal = il.total;
     d->imgloaded = il.loaded;
-    copy_name(d->imgerror, il.err, sizeof(d->imgerror));
+    copy_name(d->imgerror, il.ld.err, sizeof(d->imgerror));
     d->source = copy;
     d->laywidth = -1;
     d->top = d->left = 0;
@@ -2085,6 +2191,7 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
     copy_name(d->basedir, basedir, sizeof(d->basedir));
     ReleaseSemaphore(&d->lock);
     free_images(oldimages);
+    html_free_sources(oldsources);
     return TRUE;
 }
 
@@ -2181,11 +2288,20 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
     LONG oldtop = d->top, oldleft = d->left;
     ULONG rv = 0;
 
+    /* these apply to HTML_Text/HTML_File in the same call, whatever the order */
+    while ((tag = NextTagItem(&tstate))) {
+        switch (tag->ti_Tag) {
+        case HTML_LoadImages: d->loadimages = tag->ti_Data ? TRUE : FALSE; break;
+        case HTML_ImageHook:  if (!update) d->imagehook = (struct Hook *)tag->ti_Data; break;
+        case HTML_BaseDir:    if (!update) copy_name(d->textdir, (CONST_STRPTR)tag->ti_Data, sizeof(d->textdir)); break;
+        }
+    }
+    tstate = msg->ops_AttrList;
     while ((tag = NextTagItem(&tstate))) {
         ULONG data = tag->ti_Data;
         switch (tag->ti_Tag) {
         case HTML_Text:
-            if (!update) { set_document(d, (CONST_STRPTR)data, -1, (CONST_STRPTR)"", gi); newdoc = TRUE; }
+            if (!update) { set_document(d, (CONST_STRPTR)data, -1, (CONST_STRPTR)d->textdir, gi); newdoc = TRUE; }
             break;
         case HTML_File:
             if (!update) { if (load_file(d, (CONST_STRPTR)data, gi)) newdoc = TRUE; }
@@ -2236,9 +2352,6 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
             d->env.code_style = data ? TRUE : FALSE;
             d->laywidth = -1;
             redo = TRUE;
-            break;
-        case HTML_LoadImages:
-            d->loadimages = data ? TRUE : FALSE;
             break;
         case HTML_Copy:
             if (!update && data) copy_selection(d);
@@ -2316,6 +2429,7 @@ static ULONG get_attr(Class *cl, Object *o, struct opGet *msg)
     case HTML_TableGrid:   *store = d->env.table_grid; return 1;
     case HTML_CodeStyle:   *store = d->env.code_style; return 1;
     case HTML_LoadImages:   *store = d->loadimages; return 1;
+    case HTML_ImageHook:    *store = (ULONG)d->imagehook; return 1;
     case HTML_ImagesTotal:  *store = d->imgtotal; return 1;
     case HTML_ImagesLoaded: *store = d->imgloaded; return 1;
     case HTML_ImageError:   *store = (ULONG)(d->imgerror[0] ? d->imgerror : NULL); return 1;
@@ -2357,6 +2471,7 @@ static Object *om_new(Class *cl, Object *o, struct opSet *msg)
     if (!(obj = (Object *)dsm(cl, o, (Msg)msg))) return NULL;
     d = INST_DATA(cl, obj);
     h_memset(d, 0, sizeof(*d));
+    d->self = obj;
     InitSemaphore(&d->lock);
     InitSemaphore(&d->penlock);
     InitRastPort(&d->mrp);
@@ -2445,6 +2560,7 @@ static void om_dispose(Class *cl, Object *o)
     if (d->lay) html_free_layout(d->lay);
     html_free_doc(d->doc);
     free_images(d->images);
+    html_free_sources(d->sources);
     if (d->source) FreeVec(d->source);
     if (d->seltext) FreeVec(d->seltext);
     close_fonts(d);
@@ -2689,7 +2805,7 @@ static ULONG gm_goinactive(Class *cl, Object *o, struct gpGoInactive *msg)
  */
 static int export_image(void *user, void *img, struct HPrintImage *pi)
 {
-    return html_export_load_image(((struct HImage *)img)->path, pi);
+    return html_export_load_image(((struct HImage *)img)->from, pi);
 }
 
 /** @brief Free what export_image() loaded. @param user The gadget. @param pi The pixels. */

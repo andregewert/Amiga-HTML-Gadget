@@ -57,7 +57,7 @@ struct TInst {
 /** A picture as ARGB, already scaled to its display size (HNode.img). */
 struct TImage {
     struct TImage *next;                /**< next picture of the document */
-    char           path[256];           /**< file it was loaded from */
+    struct HImgSource *from;            /**< where it was loaded from (html_image.h) */
     long           reqw;                /**< width requested by the width attribute, 0 = natural */
     long           reqh;                /**< height requested by the height attribute, 0 = natural */
     tr_u32        *pix;                 /**< pixels, w x h */

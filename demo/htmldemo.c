@@ -12,6 +12,8 @@
  * TTF uses htmlttf.gadget (FreeType renderer) instead of html.gadget.
  * Shows how to create the class, connect scrollers via ICA_TARGET,
  * follow links (WMHI_GADGETUP) and scroll with keys and mouse wheel.
+ * HTML_ImageHook gives the gadget pictures from memory: "cid:boing.gif"
+ * stands for a part of an e-mail, here read from PROGDIR:boing.gif.
  *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
@@ -207,6 +209,48 @@ static struct TagItem html_map[] = {
     { TAG_DONE, 0 }
 };
 
+static UBYTE *partdata;                 /**< picture given to the gadget last (image_hook()) */
+
+/**
+ * @brief HTML_ImageHook: pictures "cid:NAME" from memory, everything else
+ *        as without a hook.
+ *
+ * An e-mail program would look the Content-ID up in the message and
+ * decode the part; the demo reads the file PROGDIR:NAME instead. The
+ * name comes from the document, so it must be a plain file name.
+ *
+ * @param h The hook.
+ * @param obj The gadget.
+ * @param m The picture.
+ * @return HTMLIMR_...
+ */
+static ULONG image_hook(struct Hook *h __asm("a0"), Object *obj __asm("a2"), struct HTMLImageMsg *m __asm("a1"))
+{
+    char name[120] = "PROGDIR:";
+    const char *cid = (const char *)m->him_Source + 4;
+    ULONG rc = HTMLIMR_None;
+    LONG size;
+    BPTR fh;
+
+    if (strncmp((const char *)m->him_Source, "cid:", 4)) return HTMLIMR_Default;
+    if (!*cid || strpbrk(cid, ":/*") || strlen(cid) > 100) return HTMLIMR_None;
+    strcat(name, cid);
+    if (!(fh = Open((STRPTR)name, MODE_OLDFILE))) return HTMLIMR_None;
+    if (partdata) FreeVec(partdata);        /* the gadget has copied it */
+    partdata = NULL;
+    if (Seek(fh, 0, OFFSET_END) >= 0 && (size = Seek(fh, 0, OFFSET_BEGINNING)) > 0 &&
+        (partdata = AllocVec(size, MEMF_ANY)) && Read(fh, partdata, size) == size) {
+        m->him_Data = partdata;
+        m->him_Length = size;
+        rc = HTMLIMR_Memory;
+    }
+    Close(fh);
+    return rc;
+}
+
+/** The hook of HTML_ImageHook. */
+static struct Hook imagehook = { { NULL, NULL }, (ULONG (*)())image_hook, NULL, NULL };
+
 /** @brief Set the status line. @param text The text. */
 static void set_status(CONST_STRPTR text)
 {
@@ -327,13 +371,14 @@ static void follow_link(void)
         set_status(url);
         return;
     }
-    if (strstr((const char *)url, "://") || !strncmp((const char *)url, "mailto:", 7)) {
-        set_status((CONST_STRPTR)"Externe Links werden von der Demo nicht geladen");
+    /* A ':' before the anchor is a URL or a device: AddPart() would let
+     * CON:, PIPE: or DH0: replace the directory. "*" is the console. */
+    if (strcspn((const char *)url, ":") < strcspn((const char *)url, "#?") || url[0] == '*') {
+        set_status((CONST_STRPTR)"Nur relative Links werden von der Demo geladen");
         return;
     }
     strncpy(path, base ? (const char *)base : "", sizeof(path) - 1);
     path[sizeof(path) - 1] = 0;
-    if (!strncmp((const char *)url, "file:", 5)) url += 5;
     AddPart((STRPTR)path, url, sizeof(path));
     show_file((CONST_STRPTR)path, TRUE);
 }
@@ -683,6 +728,7 @@ int main(void)
     html = NewObject(htmlclass, NULL,
         GA_ID,           GID_HTML,
         GA_RelVerify,    TRUE,
+        HTML_ImageHook,  (ULONG)&imagehook,
         HTML_Text,       (ULONG)fallback_doc,
         opt.fontset[0] ? HTMLTTF_FontSet : TAG_IGNORE, (ULONG)opt.fontset,
         opt.size > 0 ? HTMLTTF_Size : TAG_IGNORE,       opt.size,
@@ -852,6 +898,7 @@ out:
         if (status) DisposeObject(status);
     }
     while (nhist) FreeVec(history[--nhist]);
+    if (partdata) FreeVec(partdata);
     if (HTMLBase) CloseLibrary(HTMLBase);
     if (ScrollerBase) CloseLibrary(ScrollerBase);
     if (ButtonBase) CloseLibrary(ButtonBase);

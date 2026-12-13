@@ -1,0 +1,165 @@
+title: Woher Bilder kommen  utf8=0 links=3 fonts=234
+size 400 x 632, 160 items, 0 anchors
+TEXT   x=   8 y=   8 w=  41 h= 17 b=12 f= 5 st=02 l=-1 c=00000000 'Woher'
+TEXT   x=  57 y=   8 w=  49 h= 17 b=12 f= 5 st=02 l=-1 c=00000000 'Bilder'
+TEXT   x= 114 y=   8 w=  49 h= 17 b=12 f= 5 st=02 l=-1 c=00000000 'kommen'
+TEXT   x=   8 y=  35 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Von'
+TEXT   x=  36 y=  35 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'sich'
+TEXT   x=  71 y=  35 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'aus'
+TEXT   x=  99 y=  35 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'lädt'
+TEXT   x= 134 y=  35 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'das'
+TEXT   x= 162 y=  35 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Gadget'
+TEXT   x= 211 y=  35 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'nur'
+TEXT   x= 239 y=  35 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Dateien'
+TEXT   x= 295 y=  35 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'mit'
+TEXT   x= 323 y=  35 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'einem'
+TEXT   x=   8 y=  44 w=  64 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'relativen'
+TEXT   x=  79 y=  44 w=  29 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'Pfad'
+TEXT   x= 108 y=  44 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 '.'
+TEXT   x= 122 y=  44 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Alles'
+TEXT   x= 164 y=  44 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'andere'
+TEXT   x= 213 y=  44 w=  77 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'entscheidet'
+TEXT   x= 297 y=  44 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'das'
+TEXT   x= 325 y=  44 w=  56 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Programm'
+TEXT   x=   8 y=  53 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'über'
+TEXT   x=  43 y=  53 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'den'
+TEXT   x=  71 y=  53 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Hook'
+TEXT   x= 106 y=  53 w= 112 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'HTML_ImageHook'
+TEXT   x= 218 y=  53 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 '.'
+TEXT   x=   8 y=  70 w=  65 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'Relative'
+TEXT   x=  81 y=  70 w=  41 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'Pfade'
+TEXT   x=  18 y= 101 w=  64 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'boing.gif'
+TEXT   x=  98 y= 101 w=  85 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 './farben.iff'
+FRAME  x=  11 y=  94 w=  78 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=  91 y=  94 w=  99 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+IMAGE  x=  30 y= 126 w=  40 h= 30 b= 0 f= 0 st=00 l=-1 c=00000000
+IMAGE  x= 120 y= 126 w=  40 h= 30 b= 0 f= 0 st=00 l=-1 c=00000000
+FRAME  x=  11 y= 119 w=  78 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=  91 y= 119 w=  99 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=   8 y=  91 w= 185 h= 76 b= 0 f= 0 st=02 l=-1 c=ff000000
+TEXT   x=   8 y= 175 w=  49 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'Bilder'
+TEXT   x=  65 y= 175 w=  25 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'aus'
+TEXT   x=  98 y= 175 w=  25 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'dem'
+TEXT   x= 131 y= 175 w=  65 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'Speicher'
+TEXT   x=   8 y= 196 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'E-Mails'
+TEXT   x=  64 y= 196 w=  63 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'verweisen'
+TEXT   x= 134 y= 196 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'mit'
+TEXT   x= 162 y= 196 w=  32 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'cid:'
+TEXT   x= 201 y= 196 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'auf'
+TEXT   x= 229 y= 196 w=  91 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'mitgeschickte'
+TEXT   x= 327 y= 196 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Bilder.'
+TEXT   x=   8 y= 205 w=  56 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'HTMLDemo'
+TEXT   x=  71 y= 205 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'liest'
+TEXT   x= 113 y= 205 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'dafür'
+TEXT   x= 155 y= 205 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'eine'
+TEXT   x= 190 y= 205 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Datei'
+TEXT   x= 232 y= 205 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'aus'
+TEXT   x= 260 y= 205 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'seinem'
+TEXT   x= 309 y= 205 w=  77 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Verzeichnis'
+TEXT   x=   8 y= 214 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'und'
+TEXT   x=  36 y= 214 w=  56 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'übergibt'
+TEXT   x=  99 y= 214 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'sie'
+TEXT   x= 127 y= 214 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'dem'
+TEXT   x= 155 y= 214 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Gadget'
+TEXT   x= 204 y= 214 w=  14 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'im'
+TEXT   x= 225 y= 214 w=  63 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Speicher:'
+TEXT   x=  27 y= 241 w=  22 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'GIF'
+TEXT   x=  74 y= 241 w=  29 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'GIF,'
+TEXT   x= 110 y= 241 w=  15 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 '24'
+TEXT   x= 132 y= 241 w=  36 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'Pixel'
+TEXT   x= 184 y= 241 w=  22 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'IFF'
+TEXT   x= 213 y= 241 w=  29 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'ILBM'
+TEXT   x= 258 y= 241 w=  78 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'Hintergrund'
+FRAME  x=  11 y= 234 w=  54 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=  67 y= 234 w= 108 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 177 y= 234 w=  72 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 251 y= 234 w=  92 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+IMAGE  x=  18 y= 266 w=  40 h= 30 b= 0 f= 0 st=00 l=-1 c=00000000
+IMAGE  x= 109 y= 269 w=  24 h= 24 b= 0 f= 0 st=00 l=-1 c=00000000
+IMAGE  x= 193 y= 266 w=  40 h= 30 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 293 y= 277 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 ' '
+FRAME  x=  11 y= 259 w=  54 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=  67 y= 259 w= 108 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 177 y= 259 w=  72 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 251 y= 259 w=  92 h= 45 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=   8 y= 231 w= 338 h= 76 b= 0 f= 0 st=02 l=-1 c=ff000000
+TEXT   x=   8 y= 315 w=  25 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'Nie'
+TEXT   x=  41 y= 315 w=  65 h= 13 b= 9 f= 4 st=02 l=-1 c=00000000 'geöffnet'
+TEXT   x=   8 y= 336 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Hier'
+TEXT   x=  43 y= 336 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'darf'
+TEXT   x=  78 y= 336 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'nur'
+TEXT   x= 106 y= 336 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'der'
+TEXT   x= 134 y= 336 w=  98 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Alternativtext'
+TEXT   x= 239 y= 336 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'stehen.'
+TEXT   x= 295 y= 336 w=  14 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Es'
+TEXT   x= 316 y= 336 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'darf'
+TEXT   x= 351 y= 336 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'sich'
+TEXT   x=   8 y= 345 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'kein'
+TEXT   x=  43 y= 345 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Fenster'
+TEXT   x=  99 y= 345 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'öffnen,'
+TEXT   x= 155 y= 345 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'und'
+TEXT   x= 183 y= 345 w=  14 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'es'
+TEXT   x= 204 y= 345 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'darf'
+TEXT   x= 239 y= 345 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'nicht'
+TEXT   x= 281 y= 345 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'nach'
+TEXT   x= 316 y= 345 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'einem'
+TEXT   x=   8 y= 354 w=  77 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Datenträger'
+TEXT   x=  92 y= 354 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'gefragt'
+TEXT   x= 148 y= 354 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'werden.'
+TEXT   x= 105 y= 379 w=  22 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'src'
+TEXT   x= 245 y= 379 w=  29 h=  9 b= 6 f= 2 st=02 l=-1 c=00000000 'Bild'
+FRAME  x=  11 y= 374 w= 210 h= 19 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 374 w=  74 h= 19 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 402 w= 160 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'CON:0/20/300/80/Bild'
+FRAME  x= 228 y= 400 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 402 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 395 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 395 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 427 w= 152 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'gibtsnicht:bild.gif'
+FRAME  x= 228 y= 425 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 427 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 420 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 420 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 452 w= 136 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'PROGDIR:boing.gif'
+FRAME  x= 228 y= 450 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 452 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 445 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 445 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 477 w=  80 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 '/boing.gif'
+FRAME  x= 228 y= 475 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 477 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 470 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 470 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 502 w= 200 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'file:///PROGDIR/boing.gif'
+FRAME  x= 228 y= 500 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 502 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 495 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 495 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 527 w= 200 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'http://localhost/bild.gif'
+FRAME  x= 228 y= 525 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 527 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 520 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 520 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+TEXT   x=  16 y= 552 w= 104 h=  9 b= 6 f= 9 st=00 l=-1 c=00000000 'cid:unbekannt'
+FRAME  x= 228 y= 550 w=  64 h= 12 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x= 232 y= 552 w=  56 h=  8 b= 6 f= 2 st=00 l=-1 c=00000000 'gesperrt'
+FRAME  x=  11 y= 545 w= 210 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x= 223 y= 545 w=  74 h= 23 b= 0 f= 0 st=00 l=-1 c=ff000000
+FRAME  x=   8 y= 371 w= 292 h=200 b= 0 f= 0 st=02 l=-1 c=ff000000
+TEXT   x=   8 y= 579 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Auch'
+TEXT   x=  43 y= 579 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'diese'
+TEXT   x=  85 y= 579 w=  35 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Links'
+TEXT   x= 127 y= 579 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'öffnet'
+TEXT   x= 176 y= 579 w=  56 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'HTMLDemo'
+TEXT   x= 239 y= 579 w=  42 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'nicht:'
+TEXT   x= 288 y= 579 w=  28 h=  9 b= 6 f= 2 st=01 l= 0 c=02000000 'CON:'
+TEXT   x= 316 y= 579 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 ','
+TEXT   x=   8 y= 588 w=  77 h=  9 b= 6 f= 2 st=01 l= 1 c=02000000 'gibtsnicht:'
+TEXT   x=  85 y= 588 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 '.'
+HR     x=   8 y= 605 w= 384 h=  2 b= 0 f= 0 st=00 l=-1 c=00000000
+TEXT   x=   8 y= 615 w=  42 h=  9 b= 6 f= 2 st=01 l= 2 c=02000000 'Zurück'
+TEXT   x=  57 y= 615 w=  21 h=  9 b= 6 f= 2 st=01 l= 2 c=02000000 'zur'
+TEXT   x=  85 y= 615 w=  70 h=  9 b= 6 f= 2 st=01 l= 2 c=02000000 'Startseite'
+link 0: CON:0/20/300/80/Link
+link 1: gibtsnicht:seite.html
+link 2: example.html

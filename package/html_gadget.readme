@@ -22,7 +22,7 @@ Features
  - links with visited/active colours, anchors, "#anchor" links handled
    by the gadget itself, link clicks reported as GADGETUP
  - pictures in every format a datatype exists for (GIF transparency, PNG
-   alpha in htmlttf.gadget), scaled with width/height; with align=left/
+   alpha), scaled with width/height; with align=left/
    right the text flows around them (hspace, vspace, br clear)
  - background colours and tiled background pictures for the page, tables
    and cells
@@ -72,6 +72,17 @@ text flowing around tables, network access.
 
 History
 -------
+1.3
+ - pictures: only files with a path relative to the document are loaded;
+   devices and volumes (CON:, PIPE:, DH0:), absolute paths, file: and other
+   URLs (cid:, http:) in a document are never opened any more. Programs
+   that passed absolute picture paths use HTML_BaseDir or HTML_ImageHook
+ - new attribute HTML_ImageHook: the application decides where each picture
+   comes from - nowhere, a file, or memory (e.g. the parts of an e-mail)
+ - HTML_BaseDir can be set: the directory for the pictures of HTML_Text
+ - html.gadget: pictures with an alpha channel (PNG) are blended with the
+   background on RTG screens (transparent parts were black)
+ - HTMLDemo: new page on picture sources; links to devices are not followed
 1.2 (17.10.2026)
  - printing and export: the new method HTMLM_Export writes the document
    as PostScript or PDF (paper size, margins, font size, Helvetica or
@@ -154,6 +165,20 @@ Docs/LiesMich.txt. Installation mit dem beiliegenden Installer-Skript.
 
 Versionsgeschichte
 ------------------
+1.3
+ - Bilder: geladen werden nur noch Dateien mit einem Pfad relativ zum
+   Dokument; Geräte und Datenträger (CON:, PIPE:, DH0:), absolute Pfade,
+   file: und andere URLs (cid:, http:) in einem Dokument werden nie mehr
+   geöffnet. Programme, die absolute Bildpfade übergeben haben, nehmen
+   HTML_BaseDir oder HTML_ImageHook
+ - neues Attribut HTML_ImageHook: Das Programm entscheidet, woher jedes Bild
+   kommt - nirgendwoher, aus einer Datei oder aus dem Speicher (z. B. die
+   Teile einer E-Mail)
+ - HTML_BaseDir ist setzbar: das Verzeichnis für die Bilder von HTML_Text
+ - html.gadget: Bilder mit Alphakanal (PNG) werden auf RTG-Screens mit dem
+   Hintergrund gemischt (durchsichtige Teile waren schwarz)
+ - HTMLDemo: neue Seite zu Bildquellen; Links auf Geräte werden nicht
+   verfolgt
 1.2 (17.10.2026)
  - Drucken und Export: die neue Methode HTMLM_Export schreibt das
    Dokument als PostScript oder PDF (Papierformat, Ränder,

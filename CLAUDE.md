@@ -23,6 +23,7 @@ Regeln für Dokumentationskommentare (Doxygen, `make docs`):
 | `src/html_class.c` | BOOPSI-Dispatcher von html.gadget: Bitmap-Schriften, Pens, Bilder, Offscreen-Rendering, Links |
 | `src/htmlttf_class.c` | BOOPSI-Dispatcher von htmlttf.gadget: Fonts laden, Bilder als ARGB, Ausgabe |
 | `src/htmlttf_render.c` | plattformunabhängiger FreeType-Renderer: Glyph-Cache, Compositing |
+| `src/html_path.c`, `src/html_image.c` | Bildquellen beider Klassen: welche `src` lokale Dateien sind (plattformunabhängig); `HTML_ImageHook`, Bilder aus Datei oder Speicher |
 | `src/html_clip.c` | IFF FTXT in die Zwischenablage (clipboard.device) |
 | `src/html_print.c`, `src/html_afm.c` | plattformunabhängige Druck-Engine: Layout mit PostScript-Schriftmaßen, Seitenumbruch, PostScript und PDF |
 | `src/html_export.c` | `HTMLM_Export` für beide Klassen: Tags, DOS-Ausgabe, Bilder mit Originalpixeln |
@@ -75,6 +76,8 @@ mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in d
   in `build/68020/`, `-m68020-60 -mtune=68060`, siehe Amiga-Regeln).
 - `make check`: Parser und Layout auf dem Host (ASan/UBSan). Die vollständige Ausgabe von
   `test/hosttest` wird mit `test/<seite>.expected` verglichen.
+- `test/pathtest` (Teil von `make check`) prüft `html_local_path()`: welche `src` als Datei
+  geöffnet werden dürfen. Neue Fälle in die Tabelle dort eintragen.
 - `make check` erzeugt außerdem mit `test/hostprint` (Druck-Engine `src/html_print.c`) von
   jeder Testseite PostScript und PDF und lässt beide von Ghostscript lesen (Fehlermeldungen
   = FAIL). `make print-preview` rendert die PDFs nach `build/print/*.png` zum Ansehen.

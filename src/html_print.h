@@ -41,6 +41,7 @@ struct HPrintImage {
      *  fallback. */
     const unsigned char *jpeg;
     long                 jpeglen;   /**< length of @c jpeg */
+    void                *jpegpriv;  /**< for the callback */
 };
 
 /** Options and callbacks of html_print(). */
