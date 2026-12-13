@@ -174,3 +174,16 @@ Two ways, both with the same page breaks:
   `draw_content()` into a bitmap of the screen it was last shown on and
   reads it back (only testable on the Amiga). `HTMLM_PrintRender` may be
   called from the printer's task.
+
+## AmigaOS 3.9 (untested)
+
+Derived from the code and the version notes of the NDK 3.2, never run
+there. The classes open their libraries with V39 and call no function
+newer than V40; the datatypes methods are V43/V45. Missing below V47:
+
+- GM_HANDLESCROLL: no automatic mouse wheel; with a NewMouse driver the
+  wheel codes should arrive as RAWKEY and work with `HTMLM_HandleKey`.
+- PDTA_AlphaChannel (V47.9): the classes then take a picture as opaque or
+  use the datatype's mask, transparent PNG pictures are probably wrong.
+- HTMLDemo only: WINDOW_NewMenu (no menu) and WINDOW_Qualifier (Shift and
+  Ctrl with the cursor keys have no effect).

@@ -73,7 +73,9 @@ Nicht unterstützt: CSS, JavaScript, Netzwerkzugriff, Frames, umfließende Tabel
 
 ## Voraussetzungen
 
-* AmigaOS 3.2 (html.gadget: ab 68000)
+* AmigaOS 3.2 (html.gadget: ab 68000). Müsste mit kleinen Einschränkungen (Mausrad,
+  durchsichtige PNG-Bilder, Menü von HTMLDemo) auch unter AmigaOS 3.9 laufen, ist dort aber
+  nicht getestet; Rückmeldungen sind willkommen
 * Datatypes für die gewünschten Bildformate
 * htmlttf.gadget: Grafikkarte empfohlen; TrueType-Schriften Bitstream Vera (liegt bei),
   DejaVu oder Noto in `PROGDIR:fonts/`, `FONTS:_TrueType/`, `FONTS:TrueType/` oder `FONTS:`

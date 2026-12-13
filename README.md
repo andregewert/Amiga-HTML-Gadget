@@ -72,7 +72,9 @@ the like are skipped.
 
 ## Requirements
 
-* AmigaOS 3.2 (html.gadget: 68000 and up)
+* AmigaOS 3.2 (html.gadget: 68000 and up). Should also work on AmigaOS 3.9, with small
+  limitations (mouse wheel, transparent PNG pictures, menu of HTMLDemo), but this is untested;
+  feedback is welcome
 * datatypes for the picture formats you want to show
 * htmlttf.gadget: an RTG graphics card is recommended; TrueType fonts Bitstream Vera
   (included), DejaVu or Noto in `PROGDIR:fonts/`, `FONTS:_TrueType/`, `FONTS:TrueType/` or

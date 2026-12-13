@@ -29,8 +29,8 @@ Features
  - text selection with the mouse (drag, double click for a word) and
    copying to the clipboard (IFF FTXT)
  - Latin-1 entities, UTF-8 documents are converted automatically
- - scrollers connect via ICA_TARGET/ICA_MAP, mouse wheel and keys in the
-   demo program
+ - scrollers connect via ICA_TARGET/ICA_MAP; mouse wheel built in, keys
+   through a method
 
 html.gadget uses the system's bitmap fonts and rounds bigger HTML font
 sizes to sizes that really exist (e.g. Helvetica 9/11/13/15/18/24), so no
@@ -43,6 +43,10 @@ renders anti-aliased TrueType fonts through a built-in FreeType 2.3.8
 composites everything in 32 bit (pictures with alpha channel) and
 writes it with WritePixelArray() on RTG screens
 or maps it to pens on palette screens.
+
+AmigaOS 3.9: both classes should work there as well, with small limitations
+(mouse wheel, transparent PNG pictures, menu of HTMLDemo), but this is
+untested. Feedback is welcome.
 
 Contents
 --------
@@ -179,6 +183,10 @@ die Zwischenablage kopieren. html.gadget verwendet die Bitmap-Fonts des
 Systems in ihren echten Größen, htmlttf.gadget geglättete
 TrueType-Schriften über FreeType. Ausführliche deutsche Dokumentation:
 Docs/LiesMich.txt. Installation mit dem beiliegenden Installer-Skript.
+
+AmigaOS 3.9: Beide Klassen müssten mit kleinen Einschränkungen (Mausrad,
+durchsichtige PNG-Bilder, Menü von HTMLDemo) auch dort laufen, getestet ist
+das aber nicht. Rückmeldungen sind willkommen.
 
 Versionsgeschichte
 ------------------
