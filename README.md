@@ -152,17 +152,18 @@ Noto is not in the repository because of its size: copy
 <https://notofonts.github.io/> (or the `fonts-noto-core` package of a Linux distribution) to
 `demo/fonts/`. Technical notes for developers: [`TECHNICAL.md`](TECHNICAL.md).
 
-## Author / Autor
+## Author
 
 **André Gewert**  
-Lübeck, Germany  
+Elisenstraße 4  
+23554 Lübeck, Germany  
 [agewert@ubergeek.de](mailto:agewert@ubergeek.de) · [www.ubergeek.de](https://www.ubergeek.de)
 
-*Most of the code was written with [Claude Code](https://claude.com/claude-code) (Anthropic).
-Concept, decisions and tests on the Amiga: André Gewert.*
+If you like this software and want to say thank you or support me, please send a postcard
+to the address above.
 
-*Der Code wurde weitgehend mit [Claude Code](https://claude.com/claude-code) (Anthropic)
-geschrieben. Konzept, Entscheidungen und Tests auf dem Amiga: André Gewert.*
+Most of the code was written with [Claude Code](https://claude.com/claude-code) (Anthropic).
+Concept, decisions and tests on the Amiga: André Gewert.
 
 ## License
 

@@ -152,17 +152,18 @@ und `NotoSansMono-Regular/-Bold.ttf` von <https://notofonts.github.io/> (oder au
 `fonts-noto-core` einer Linux-Distribution) nach `demo/fonts/` kopieren. Technische Hinweise
 für Entwickler (englisch): [`TECHNICAL.md`](TECHNICAL.md).
 
-## Author / Autor
+## Autor
 
 **André Gewert**  
-Lübeck, Germany  
+Elisenstraße 4  
+23554 Lübeck  
 [agewert@ubergeek.de](mailto:agewert@ubergeek.de) · [www.ubergeek.de](https://www.ubergeek.de)
 
-*Most of the code was written with [Claude Code](https://claude.com/claude-code) (Anthropic).
-Concept, decisions and tests on the Amiga: André Gewert.*
+Wer sich bedanken oder mich unterstützen möchte, schickt mir bitte eine Postkarte an die
+genannte Adresse.
 
-*Der Code wurde weitgehend mit [Claude Code](https://claude.com/claude-code) (Anthropic)
-geschrieben. Konzept, Entscheidungen und Tests auf dem Amiga: André Gewert.*
+Der Code wurde weitgehend mit [Claude Code](https://claude.com/claude-code) (Anthropic)
+geschrieben. Konzept, Entscheidungen und Tests auf dem Amiga: André Gewert.
 
 ## Lizenz
 
