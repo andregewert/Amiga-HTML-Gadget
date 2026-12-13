@@ -103,12 +103,6 @@ zeigt, woher Bilder kommen: ohne Hook, gar keine oder über den Beispiel-`HTML_I
 Icon als abgeschaltete Beispiele in Klammern) und öffnet Projekte, deren Default-Tool HTMLDemo
 ist. Ohne Installation findet sie die Klassen in ihrer eigenen Schublade.
 
-Das Archiv hat klassische Icons mit 4 Farben. In `Icons/` liegen vollständige Sätze im
-**GlowIcons**- und **NewIcons**-Stil (beide zeigt die icon.library von OS 3.2 direkt an):
-Doppelklick auf `UseGlowIcons`, `UseNewIcons` oder `UseClassic`.
-
-![Icon-Stile: klassisch, GlowIcons, NewIcons (normal und ausgewählt)](icons/preview.png)
-
 ## Benutzung
 
 ```c

@@ -103,12 +103,6 @@ types (`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `CHARSET=…`, `FILE=…`
 contains them disabled in parentheses) and opens a project whose default tool is HTMLDemo.
 Without installation it finds the classes in its own drawer.
 
-The archive comes with classic 4 colour icons. `Icons/` contains complete sets in
-**GlowIcons** and **NewIcons** style (both shown natively by the icon.library of OS 3.2):
-double click `UseGlowIcons`, `UseNewIcons` or `UseClassic`.
-
-![Icon styles: Classic, GlowIcons, NewIcons (normal and selected)](icons/preview.png)
-
 ## Usage
 
 ```c
