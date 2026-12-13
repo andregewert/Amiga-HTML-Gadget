@@ -97,7 +97,7 @@
  *   exec.library/StackSwap(), as the gadget does itself.
  */
 /*
-**  $VER: html.h 1.2 (17.10.2026)
+**  $VER: html.h 1.3 (13.12.2026)
 **  Copyright (c) 2026 André Gewert <agewert@ubergeek.de>, MIT License
 */
 #ifndef GADGETS_HTML_H

@@ -18,8 +18,8 @@
 #define LIBNAME     "html.gadget"       /**< library name (htmlttf.gadget sets its own) */
 #endif
 #define LIBVERSION  1                   /**< library version */
-#define LIBREVISION 2                   /**< library revision, raised for new features */
-#define LIBDATE     "17.10.2026"        /**< date of the revision (DD.MM.YYYY) */
+#define LIBREVISION 3                   /**< library revision, raised for new features */
+#define LIBDATE     "13.12.2026"        /**< date of the revision (DD.MM.YYYY) */
 
 /** @name Library bases (html_lib.c)
  *  diskfont.library, datatypes.library and cybergraphics.library are
