@@ -2,9 +2,11 @@ TABLE OF CONTENTS
 
 htmlttf.gadget/--datasheet--
 htmlttf.gadget/HTMLM_Export
+htmlttf.gadget/HTMLM_HandleKey
 htmlttf.gadget/HTMLM_PrintBegin
 htmlttf.gadget/HTMLM_PrintEnd
 htmlttf.gadget/HTMLM_PrintRender
+htmlttf.gadget/HTMLM_Scroll
 htmlttf.gadget/HTMLTTF_FontDir
 htmlttf.gadget/HTMLTTF_FontSet
 htmlttf.gadget/HTMLTTF_FontSetName
@@ -70,7 +72,8 @@ htmlttf.gadget/HTML_Visible
    METHODS
     OM_NEW, OM_SET, OM_UPDATE, OM_GET, OM_DISPOSE, GM_DOMAIN, GM_LAYOUT,
     GM_RENDER, GM_HITTEST, GM_GOACTIVE, GM_HANDLEINPUT, GM_GOINACTIVE,
-    HTMLM_Export, HTMLM_PrintBegin, HTMLM_PrintRender, HTMLM_PrintEnd (V1.2).
+    GM_HANDLESCROLL (V1.3), HTMLM_Export, HTMLM_PrintBegin, HTMLM_PrintRender,
+    HTMLM_PrintEnd (V1.2), HTMLM_Scroll, HTMLM_HandleKey (V1.3).
     All other methods are passed to the superclass.
 
    ATTRIBUTES
@@ -220,6 +223,43 @@ htmlttf.gadget/HTML_Visible
 
    SEE ALSO
     gadgets/html.h, Demo/HTMLDemo.c
+htmlttf.gadget/HTMLM_HandleKey                  htmlttf.gadget/HTMLM_HandleKey
+
+   NAME
+    HTMLM_HandleKey -- scroll with a key of the window (V1.3)
+
+   SYNOPSIS
+    BOOL used = DoGadgetMethod(gad, win, NULL, HTMLM_HandleKey, 0,
+                               ULONG code, ULONG qualifier);
+
+   FUNCTION
+    Keys go to the window, not to the gadget; the application passes them
+    on with this method. Cursor keys scroll by a line, with Shift by a page,
+    with Ctrl to the edge of the document; Page Up and Page Down by a page,
+    Home and End to the beginning and the end. The mouse wheel codes
+    (NM_WHEEL_...) work too, for windows that get them as keys. Released
+    keys and keys with Alt or Amiga are not used.
+
+   INPUTS
+    code - raw key code (WMHI_RAWKEY: result & WMHI_KEYMASK)
+    qualifier - IEQUALIFIER_... flags (WINDOW_Qualifier of window.class)
+
+   RESULT
+    used - TRUE if the key is one of these, also when the document is at
+        its edge already; FALSE if the application may use it. Versions
+        before 1.3 return 0.
+
+   EXAMPLE
+    case WMHI_RAWKEY: {
+        ULONG qual = 0;
+        GetAttr(WINDOW_Qualifier, winobj, &qual);
+        DoGadgetMethod((struct Gadget *)html, win, NULL, HTMLM_HandleKey,
+                       0, result & WMHI_KEYMASK, qual);
+        break;
+    }
+
+   SEE ALSO
+    HTMLM_Scroll
 htmlttf.gadget/HTMLM_PrintBegin                htmlttf.gadget/HTMLM_PrintBegin
 
    NAME
@@ -297,6 +337,40 @@ htmlttf.gadget/HTML_Visible
 
    SEE ALSO
     HTMLM_PrintBegin
+htmlttf.gadget/HTMLM_Scroll                        htmlttf.gadget/HTMLM_Scroll
+
+   NAME
+    HTMLM_Scroll -- scroll by pixels, lines or pages (V1.3)
+
+   SYNOPSIS
+    BOOL moved = DoGadgetMethod(gad, win, NULL, HTMLM_Scroll, 0,
+                                ULONG unit, LONG x, LONG y);
+
+   FUNCTION
+    Scrolls x units to the right and y units down (negative: left, up).
+    Stops at the edges of the document, redraws the gadget and informs the
+    connected scrollers. With DoMethod() and 0 as GadgetInfo only the
+    position changes. Not while HTMLM_Export or HTMLM_PrintBegin run.
+
+   INPUTS
+    unit - HTMLSU_PIXELS, HTMLSU_LINES (HTML_LineHeight), HTMLSU_PAGES (the
+        visible part less one line) or HTMLSU_ENDS (negative: beginning or
+        left edge, positive: end or right edge)
+    x, y - number of units, 0 = stay
+
+   RESULT
+    moved - TRUE if the position changed. Versions before 1.3 return 0.
+
+   NOTES
+    The mouse wheel needs no method: it scrolls the document under the
+    pointer by itself (V1.3).
+
+   EXAMPLE
+    DoGadgetMethod((struct Gadget *)html, win, NULL,
+                   HTMLM_Scroll, 0, HTMLSU_PAGES, 0, 1);
+
+   SEE ALSO
+    HTMLM_HandleKey, HTML_Top, HTML_Left, HTML_LineHeight
 htmlttf.gadget/HTML_Anchor                          htmlttf.gadget/HTML_Anchor
 
    NAME
@@ -575,7 +649,7 @@ htmlttf.gadget/HTML_ImagesLoaded              htmlttf.gadget/HTML_ImagesLoaded
     (OM_GET)
 
    FUNCTION
-    Useful as scroll step for cursor keys and the mouse wheel.
+    The step of HTMLSU_LINES, see HTMLM_Scroll.
 htmlttf.gadget/HTML_LinkURL                        htmlttf.gadget/HTML_LinkURL
 
    NAME

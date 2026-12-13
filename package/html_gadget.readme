@@ -90,6 +90,11 @@ History
    the option CHARSET for it
  - typographic quotes in attributes and angle quotes in the text no longer
    disturb the HTML around them
+ - the mouse wheel scrolls the document under the pointer, without any code
+   in the application (GM_HANDLESCROLL of AmigaOS 3.2)
+ - new methods HTMLM_Scroll (by pixels, lines, pages, to the beginning or
+   end) and HTMLM_HandleKey (cursor keys, also with Shift and Ctrl, Page
+   Up/Down, Home, End); HTMLDemo uses them and knows all these keys now
  - export: HTMLEX_BackgroundImages writes the tiled background pictures of
    page, tables and cells to PDF and PostScript level 2; off by default
  - HTMLDemo: new page on picture sources; links to devices are not followed;
@@ -198,6 +203,11 @@ Versionsgeschichte
    hat dafür die Option CHARSET
  - typografische Anführungszeichen in Attributen und einfache spitze im
    Text stören das HTML darum herum nicht mehr
+ - Das Mausrad scrollt das Dokument unter dem Mauszeiger, ohne Code im
+   Programm (GM_HANDLESCROLL von AmigaOS 3.2)
+ - neue Methoden HTMLM_Scroll (um Pixel, Zeilen, Seiten, an Anfang oder
+   Ende) und HTMLM_HandleKey (Cursortasten, auch mit Shift und Ctrl, Bild
+   auf/ab, Pos1, Ende); HTMLDemo benutzt sie und kennt jetzt alle Tasten
  - Export: HTMLEX_BackgroundImages schreibt die gekachelten
    Hintergrundbilder von Seite, Tabellen und Zellen in PDF und PostScript
    Level 2; ohne das Tag wie bisher nicht

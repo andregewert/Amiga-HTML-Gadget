@@ -50,7 +50,7 @@ pixel-identical on an emulated 68k (vamos).
 
 Intuition calls a gadget's methods partly on the application's process
 (OM_NEW, OM_SET, `SetGadgetAttrs()`), partly on the input.device task
-(GM_RENDER, GM_GOACTIVE, GM_HANDLEINPUT …), whose stack is small. Hence:
+(GM_RENDER, GM_GOACTIVE, GM_HANDLEINPUT, GM_HANDLESCROLL …), whose stack is small. Hence:
 
 - **Files, fonts and pictures are opened only in the application's
   context** (OM_NEW/OM_SET): `HTML_File`, `HTML_Text`, diskfont.library,
@@ -76,6 +76,14 @@ Intuition calls a gadget's methods partly on the application's process
   holds the screen's layers the application drawing a progress window
   would wait for Intuition – a deadlock. Drawing is done afterwards,
   clicks and scroller updates are ignored meanwhile.
+- **Mouse wheel** (intuition 47.53, read in its code): a wheel event
+  (raw keys 0x7A–0x7D) goes to the gadget under the pointer as
+  GM_HANDLESCROLL, on input.device. Only with GMR_REUSE Intuition goes
+  on: to the nearest vertical scroll bar of the window and to
+  IDCMP_EXTENDEDMOUSE. So an application normally sees no RAWKEY for it.
+- **Keys** reach a gadget only while it is active, and then the
+  application gets none. The gadgets therefore do not stay active after a
+  click; the application passes keys on (`HTMLM_HandleKey`).
 
 ## Pictures and screens
 

@@ -24,6 +24,7 @@ Regeln für Dokumentationskommentare (Doxygen, `make docs`):
 | `src/htmlttf_class.c` | BOOPSI-Dispatcher von htmlttf.gadget: Fonts laden, Bilder als ARGB, Ausgabe |
 | `src/htmlttf_render.c` | plattformunabhängiger FreeType-Renderer: Glyph-Cache, Compositing |
 | `src/html_path.c`, `src/html_image.c` | Bildquellen beider Klassen: welche `src` lokale Dateien sind (plattformunabhängig); `HTML_ImageHook`, Bilder aus Datei oder Speicher |
+| `src/html_scroll.c` | Scrollweiten und -tasten beider Klassen (plattformunabhängig, Test `test/scrolltest.c`) |
 | `src/html_clip.c` | IFF FTXT in die Zwischenablage (clipboard.device) |
 | `src/html_print.c`, `src/html_afm.c` | plattformunabhängige Druck-Engine: Layout mit PostScript-Schriftmaßen, Seitenumbruch, PostScript und PDF |
 | `src/html_export.c` | `HTMLM_Export` für beide Klassen: Tags, DOS-Ausgabe, Bilder mit Originalpixeln |

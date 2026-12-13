@@ -55,6 +55,9 @@
   characters outside Latin-1 become "?".
 * Forms: `input` is drawn as a placeholder box; checkboxes and radio buttons show their state
   (`checked`), read only (e.g. Markdown task lists), anti-aliased in htmlttf.gadget.
+* Scrolling (V1.3): the mouse wheel works without any code in the application; cursor keys, Page
+  Up/Down, Home and End are passed on with `HTMLM_HandleKey`, `HTMLM_Scroll` scrolls by lines or
+  pages.
 * Selection: drag with the mouse (auto-scrolls at the edges), double click selects a word;
   copy to the clipboard as IFF FTXT.
 * Printing (V1.2): `HTMLM_Export` writes the document as **PostScript (level 2 or 1) or PDF**

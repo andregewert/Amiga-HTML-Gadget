@@ -454,6 +454,43 @@ long html_sel_text(const struct HSel *s, struct HLayout *lay, char *buf);
  */
 int html_local_path(const char *base, const char *src, char *out, long max);
 
+/** Units of html_scroll_pos(); the first four are the public HTMLSU_... */
+enum {
+    HSCROLL_PIXELS,                     /**< pixels */
+    HSCROLL_LINES,                      /**< lines of body text */
+    HSCROLL_PAGES,                      /**< the visible part less one line */
+    HSCROLL_ENDS,                       /**< beginning (n < 0) or end (n > 0) */
+    HSCROLL_WHEEL                       /**< steps of the mouse wheel */
+};
+
+/**
+ * @brief New scroll position in one direction (html_scroll.c).
+ * @param unit HSCROLL_...; another value does not move.
+ * @param n Number of units, negative for up or left; any value is safe.
+ * @param pos The old position.
+ * @param total Size of the document.
+ * @param visible Size of the visible part.
+ * @param line Height of a line of body text.
+ * @return The new position, inside the document.
+ */
+long html_scroll_pos(int unit, long n, long pos, long total, long visible, long line);
+
+/**
+ * @brief What a raw key scrolls (html_scroll.c).
+ *
+ * Cursor keys (with shift a page, with control to the end), page up and
+ * down, home, end and the mouse wheel. Keys with Alt or Amiga and released
+ * keys are not used.
+ *
+ * @param code Raw key code.
+ * @param qual IEQUALIFIER_... flags.
+ * @param[out] unit HSCROLL_...
+ * @param[out] dx -1 left, 1 right, or 0.
+ * @param[out] dy -1 up, 1 down, or 0.
+ * @return Non-zero if the key scrolls.
+ */
+int html_scroll_key(unsigned long code, unsigned long qual, int *unit, int *dx, int *dy);
+
 /** @name C library replacements (the classes link without a C library) */
 /** @{ */
 

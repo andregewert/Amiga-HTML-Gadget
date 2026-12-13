@@ -21,8 +21,10 @@
  *   datatypes.library for pictures.
  * - Methods: OM_NEW, OM_SET, OM_UPDATE, OM_GET, OM_DISPOSE, GM_DOMAIN,
  *   GM_LAYOUT, GM_RENDER, GM_HITTEST, GM_GOACTIVE, GM_HANDLEINPUT,
- *   GM_GOINACTIVE, #HTMLM_Export, #HTMLM_PrintBegin, #HTMLM_PrintRender,
- *   #HTMLM_PrintEnd (V1.2). All other methods go to the superclass.
+ *   GM_GOINACTIVE, GM_HANDLESCROLL (V1.3), #HTMLM_Export,
+ *   #HTMLM_PrintBegin, #HTMLM_PrintRender, #HTMLM_PrintEnd (V1.2),
+ *   #HTMLM_Scroll, #HTMLM_HandleKey (V1.3). All other methods go to the
+ *   superclass.
  *
  * @par Supported HTML
  * html, head, title, body (bgcolor text link vlink alink background), p,
@@ -46,6 +48,10 @@
  * demo/htmldemo.c). Text is selected by dragging with the left mouse
  * button, a double click selects a word; #HTML_Copy puts the selection
  * into the clipboard.
+ *
+ * The mouse wheel scrolls the document under the pointer without any code
+ * in the application (V1.3). Keys go to the window, not to the gadget: the
+ * application passes them on with #HTMLM_HandleKey.
  * @code
  * struct Library *HTMLBase = OpenLibrary("gadgets/html.gadget", 1);
  * Object *html = NewObject(HTML_GetClass(), NULL,
@@ -380,12 +386,91 @@ struct HTMLImageMsg {
 #define HTML_VisibleWidth   (HTML_Dummy + 9)
 
 /**
- * @brief Height of a line of body text, handy as scroll step for cursor
- *        keys and the mouse wheel.
+ * @brief Height of a line of body text, the step of #HTMLSU_LINES.
  *
  * Type: LONG. Applicability: G.
  */
 #define HTML_LineHeight     (HTML_Dummy + 16)
+
+/** @} */
+
+/** @name Scrolling methods (V1.3) */
+/** @{ */
+
+struct GadgetInfo;
+
+/**
+ * @brief Scroll by pixels, lines or pages, or to the beginning or end.
+ *
+ * Message: struct hmScroll. Stops at the edges of the document, redraws
+ * the gadget and informs the connected scrollers (OM_NOTIFY).
+ *
+ * Call it with DoGadgetMethod(), which fills in the GadgetInfo. Without
+ * one (DoMethod() with 0) only the position changes and the scrollers
+ * are not informed. Not while #HTMLM_Export or #HTMLM_PrintBegin run.
+ *
+ * Result: TRUE if the position changed. Versions before 1.3 return 0 and
+ * do nothing.
+ * @code
+ * DoGadgetMethod((struct Gadget *)html, win, NULL,
+ *                HTMLM_Scroll, 0, HTMLSU_PAGES, 0, 1);      // page down
+ * DoGadgetMethod((struct Gadget *)html, win, NULL,
+ *                HTMLM_Scroll, 0, HTMLSU_ENDS, 0, -1);      // beginning
+ * @endcode
+ */
+#define HTMLM_Scroll        (HTML_Dummy + 0x104)
+
+/**
+ * @brief Scroll with a key of the window.
+ *
+ * Message: struct hmHandleKey. Cursor keys scroll by a line, with Shift by
+ * a page, with Ctrl to the edge of the document; Page Up and Page Down by
+ * a page, Home and End to the beginning and the end. The mouse wheel codes
+ * (NM_WHEEL_...) work too, for windows that get them as keys. Released
+ * keys and keys with Alt or Amiga are not used.
+ *
+ * Call it with DoGadgetMethod(), like #HTMLM_Scroll. With window.class the
+ * window needs IDCMP_RAWKEY; keys that produce a character (space, Esc)
+ * come as WMHI_VANILLAKEY if IDCMP_VANILLAKEY is set too and stay with the
+ * application.
+ *
+ * Result: TRUE if the key is one of these, also when the document is at
+ * its edge already; FALSE if the application may use it. Versions before
+ * 1.3 return 0.
+ * @code
+ * case WMHI_RAWKEY: {
+ *     ULONG qual = 0;
+ *     GetAttr(WINDOW_Qualifier, winobj, &qual);
+ *     if (!DoGadgetMethod((struct Gadget *)html, win, NULL, HTMLM_HandleKey,
+ *                         0, result & WMHI_KEYMASK, qual))
+ *         ...                     // a key of the application
+ *     break;
+ * }
+ * @endcode
+ */
+#define HTMLM_HandleKey     (HTML_Dummy + 0x105)
+
+/** Message of #HTMLM_Scroll. */
+struct hmScroll {
+    ULONG              MethodID;    /**< #HTMLM_Scroll */
+    struct GadgetInfo *hms_GInfo;   /**< filled in by DoGadgetMethod() */
+    ULONG              hms_Unit;    /**< HTMLSU_... */
+    LONG               hms_X;       /**< units to the right, negative to the left, 0 = stay */
+    LONG               hms_Y;       /**< units down, negative up, 0 = stay */
+};
+
+/** Message of #HTMLM_HandleKey. */
+struct hmHandleKey {
+    ULONG              MethodID;        /**< #HTMLM_HandleKey */
+    struct GadgetInfo *hmk_GInfo;       /**< filled in by DoGadgetMethod() */
+    ULONG              hmk_Code;        /**< raw key code (WMHI_RAWKEY: result & WMHI_KEYMASK) */
+    ULONG              hmk_Qualifier;   /**< IEQUALIFIER_... flags (WINDOW_Qualifier) */
+};
+
+#define HTMLSU_PIXELS       0   /**< hms_Unit: pixels */
+#define HTMLSU_LINES        1   /**< hms_Unit: lines of body text (#HTML_LineHeight) */
+#define HTMLSU_PAGES        2   /**< hms_Unit: the visible part less one line */
+#define HTMLSU_ENDS         3   /**< hms_Unit: negative = beginning (left edge), positive = end (right edge) */
 
 /** @} */
 

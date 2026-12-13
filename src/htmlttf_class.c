@@ -1922,6 +1922,90 @@ static ULONG gm_handleinput(Class *cl, Object *o, struct gpInput *msg)
     return rv;
 }
 
+/** The public units are those of html_scroll_pos(). */
+typedef char scroll_units_match[HTMLSU_PIXELS == HSCROLL_PIXELS && HTMLSU_LINES == HSCROLL_LINES &&
+                                HTMLSU_PAGES == HSCROLL_PAGES && HTMLSU_ENDS == HSCROLL_ENDS ? 1 : -1];
+
+/**
+ * @brief Scroll, draw and tell the scrollers.
+ * @param cl The class.
+ * @param o The object.
+ * @param gi GadgetInfo; NULL only moves, the next GM_RENDER shows it.
+ * @param unit HSCROLL_...
+ * @param dx Units to the right.
+ * @param dy Units down.
+ * @return TRUE if the position changed.
+ */
+static BOOL scroll_move(Class *cl, Object *o, struct GadgetInfo *gi, int unit, LONG dx, LONG dy)
+{
+    struct HTMLData *d = INST_DATA(cl, o);
+    LONG oldtop, oldleft, line;
+    BOOL moved;
+
+    ObtainSemaphore(&d->lock);
+    oldtop = d->top;
+    oldleft = d->left;
+    line = d->env.font_height[HF_INDEX(0, 3)] + 1;
+    d->top = html_scroll_pos(unit, dy, d->top, d->lay ? d->lay->height : 0, d->vish, line);
+    d->left = html_scroll_pos(unit, dx, d->left, d->lay ? d->lay->width : 0, d->visw, line);
+    moved = d->top != oldtop || d->left != oldleft;
+    ReleaseSemaphore(&d->lock);
+
+    if (moved && gi) {
+        d->scrollonly = TRUE;
+        redraw(o, gi);
+        d->scrollonly = FALSE;
+        notify(cl, o, gi, 0);
+    }
+    return moved;
+}
+
+/**
+ * @brief HTMLM_HandleKey: scroll with a raw key.
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return TRUE if it is a key that scrolls, also at the end of the document.
+ */
+static ULONG handle_key(Class *cl, Object *o, struct hmHandleKey *msg)
+{
+    int unit, dx, dy;
+    if (!html_scroll_key(msg->hmk_Code, msg->hmk_Qualifier, &unit, &dx, &dy)) return FALSE;
+    scroll_move(cl, o, msg->hmk_GInfo, unit, dx, dy);
+    return TRUE;
+}
+
+/**
+ * @brief GM_HANDLESCROLL: the mouse wheel over the gadget.
+ *
+ * Intuition (47.26+) sends the wheel as IECLASS_RAWKEY event to the gadget
+ * under the pointer, layout.gadget passes it on to its child. GMR_REUSE
+ * offers it to the nearest vertical scroll bar of the window and to the
+ * application (seen in the code of intuition 47.53).
+ *
+ * @param cl The class.
+ * @param o The object.
+ * @param msg The message.
+ * @return GMR_NOREUSE, or GMR_REUSE if the document fits in this direction.
+ */
+static ULONG gm_handlescroll(Class *cl, Object *o, struct gpInput *msg)
+{
+    struct HTMLData *d = INST_DATA(cl, o);
+    struct InputEvent *ie = msg->gpi_IEvent;
+    int unit, dx, dy;
+    BOOL fits;
+
+    if (!ie || ie->ie_Class != IECLASS_RAWKEY ||
+        !html_scroll_key(ie->ie_Code, ie->ie_Qualifier, &unit, &dx, &dy) || unit != HSCROLL_WHEEL)
+        return GMR_REUSE;
+    ObtainSemaphore(&d->lock);
+    fits = !d->lay || (dy ? d->lay->height <= d->vish : d->lay->width <= d->visw);
+    ReleaseSemaphore(&d->lock);
+    if (fits) return GMR_REUSE;
+    scroll_move(cl, o, msg->gpi_GInfo, unit, dx, dy);
+    return GMR_NOREUSE;
+}
+
 /** @brief GM_GOINACTIVE: ends a link press or a selection. @param cl The class. @param o The object. @param msg The message. @return 0. */
 static ULONG gm_goinactive(Class *cl, Object *o, struct gpGoInactive *msg)
 {
@@ -2154,7 +2238,11 @@ ULONG html_dispatcher(Class *cl __asm("a0"), Object *o __asm("a2"), Msg msg __as
             return 0;
         case GM_GOACTIVE:
         case GM_HANDLEINPUT:
+        case GM_HANDLESCROLL:
             return GMR_NOREUSE;
+        case HTMLM_Scroll:
+        case HTMLM_HandleKey:
+            return FALSE;
         case OM_SET:
         case OM_UPDATE:
             return dsm(cl, o, msg);
@@ -2184,6 +2272,15 @@ ULONG html_dispatcher(Class *cl __asm("a0"), Object *o __asm("a2"), Msg msg __as
         return gm_goactive(cl, o, (struct gpInput *)msg);
     case GM_HANDLEINPUT:
         return gm_handleinput(cl, o, (struct gpInput *)msg);
+    case GM_HANDLESCROLL:
+        return gm_handlescroll(cl, o, (struct gpInput *)msg);
+    case HTMLM_Scroll: {
+        struct hmScroll *s = (struct hmScroll *)msg;
+        if (s->hms_Unit > HTMLSU_ENDS) return FALSE;
+        return scroll_move(cl, o, s->hms_GInfo, s->hms_Unit, s->hms_X, s->hms_Y);
+    }
+    case HTMLM_HandleKey:
+        return handle_key(cl, o, (struct hmHandleKey *)msg);
     case GM_GOINACTIVE:
         return gm_goinactive(cl, o, (struct gpGoInactive *)msg);
     case HTMLM_Export:

@@ -12,7 +12,8 @@
  * HTMLDemo as default tool (or a file shift-clicked with it) is opened.
  * TTF uses htmlttf.gadget (FreeType renderer) instead of html.gadget.
  * Shows how to create the class, connect scrollers via ICA_TARGET,
- * follow links (WMHI_GADGETUP) and scroll with keys and mouse wheel.
+ * follow links (WMHI_GADGETUP) and pass keys on for scrolling
+ * (HTMLM_HandleKey); the mouse wheel is handled by the gadget itself.
  * IMAGES shows where pictures come from: DEFAULT (also without the option)
  * has no hook, the gadget loads relative files only; OFF loads none
  * (HTML_LoadImages FALSE); HOOK sets HTML_ImageHook, which gives the gadget
@@ -438,20 +439,14 @@ static void go_back(void)
     show_file(history[nhist - 1], FALSE);
 }
 
-/** @brief Scroll by a distance. @param dy Vertical distance. @param dx Horizontal distance. */
-static void scroll_by(LONG dy, LONG dx)
+/** @brief Let the gadget scroll with a key. @param code The raw key (WMHI_RAWKEY). */
+static void scroll_key(ULONG code)
 {
-    ULONG top = 0, left = 0;
-    LONG t, l;
+    ULONG qual = 0;
 
-    GetAttr(HTML_Top, html, &top);
-    GetAttr(HTML_Left, html, &left);
-    t = (LONG)top + dy;
-    l = (LONG)left + dx;
-    if (t < 0) t = 0;
-    if (l < 0) l = 0;
-    SetGadgetAttrs((struct Gadget *)html, win, NULL, HTML_Top, t, HTML_Left, l, TAG_DONE);
-    if (dx) sync_hscroll();
+    GetAttr(WINDOW_Qualifier, winobj, &qual);
+    if (DoGadgetMethod((struct Gadget *)html, win, NULL, HTMLM_HandleKey, 0, code, qual))
+        sync_hscroll();
 }
 
 /** @brief Copy the selection to the clipboard (menu Copy). */
@@ -594,14 +589,7 @@ static BOOL print_input(void)
             else if ((result & WMHI_KEYMASK) == ' ') page(1);
             break;
         case WMHI_RAWKEY:
-            switch (result & WMHI_KEYMASK) {
-            case 0x4C: scroll_by(-16, 0); break;
-            case 0x4D: scroll_by(16, 0); break;
-            case 0x7A: scroll_by(-32, 0); break;
-            case 0x7B: scroll_by(32, 0); break;
-            case 0x3F: page(-1); break;
-            case 0x1F: page(1); break;
-            }
+            scroll_key(result & WMHI_KEYMASK);
             break;
         }
     }
@@ -708,10 +696,7 @@ end:
 /** @brief Scroll by a page. @param dir 1 down, -1 up. */
 static void page(int dir)
 {
-    ULONG vis = 0, lh = 8;
-    GetAttr(HTML_Visible, html, &vis);
-    GetAttr(HTML_LineHeight, html, &lh);
-    scroll_by(dir * ((LONG)vis - (LONG)lh), 0);
+    DoGadgetMethod((struct Gadget *)html, win, NULL, HTMLM_Scroll, 0, HTMLSU_PAGES, 0, dir);
 }
 
 /**
@@ -934,16 +919,7 @@ int main(void)
                 }
                 break;
             case WMHI_RAWKEY:
-                switch (result & WMHI_KEYMASK) {
-                case 0x4C: scroll_by(-16, 0); break;  /* cursor up */
-                case 0x4D: scroll_by(16, 0); break;   /* cursor down */
-                case 0x4F: scroll_by(0, -16); break;  /* cursor left */
-                case 0x4E: scroll_by(0, 16); break;   /* cursor right */
-                case 0x7A: scroll_by(-32, 0); break;  /* mouse wheel up */
-                case 0x7B: scroll_by(32, 0); break;   /* mouse wheel down */
-                case 0x3F: page(-1); break;           /* numpad 9 / PgUp */
-                case 0x1F: page(1); break;            /* numpad 3 / PgDn */
-                }
+                scroll_key(result & WMHI_KEYMASK);
                 break;
             }
         }

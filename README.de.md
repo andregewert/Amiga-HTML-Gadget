@@ -56,6 +56,9 @@ Readme-Dateien, „Über“-Seiten oder kleine Offline-Browser.
 * Formulare: `input` wird als Platzhalter-Rahmen gezeichnet; Checkboxen und Radio-Buttons
   zeigen ihren Zustand (`checked`), nur lesend (z. B. Markdown-Aufgabenlisten), in
   htmlttf.gadget geglättet.
+* Scrollen (V1.3): Das Mausrad wirkt ohne Zutun des Programms; Cursortasten, Bild auf/ab, Pos1 und
+  Ende reicht das Programm mit `HTMLM_HandleKey` weiter, `HTMLM_Scroll` scrollt um Zeilen oder
+  Seiten.
 * Markieren: Ziehen mit der Maus (scrollt am Rand automatisch), Doppelklick markiert ein Wort;
   Kopieren in die Zwischenablage als IFF FTXT.
 * Drucken (V1.2): `HTMLM_Export` schreibt das Dokument als **PostScript (Level 2 oder 1) oder

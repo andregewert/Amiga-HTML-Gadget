@@ -16,7 +16,7 @@ DEMOFLAGS := $(CPU) -Os -Wall -fno-common -Iinclude -noixemul -Wl,-u,___stkinit
 
 LIBSRC  := src/html_lib.c src/html_class.c src/html_parse.c src/html_layout.c src/html_select.c src/html_clip.c \
            src/html_check.c src/html_print.c src/html_afm.c src/html_export.c src/html_argb.c \
-           src/html_path.c src/html_image.c
+           src/html_path.c src/html_image.c src/html_scroll.c
 LIBOBJ  := $(LIBSRC:src/%.c=$(B)/%.o)
 
 DEMOFILES := $(addprefix bin/,example.html zweite.html hintergrund.html tabellen.html umfluss.html bildquellen.html boing.gif farben.iff papier.gif kachel.gif streifen.gif)
@@ -42,7 +42,7 @@ FTSRC   := ttf/ftbase_html.c $(FT)/src/base/ftinit.c $(FT)/src/base/ftdebug.c \
            $(FT)/src/smooth/smooth.c ttf/ftsystem.c ttf/ftlibc.c
 FTOBJ   := $(addprefix $(B)/ft/,$(notdir $(FTSRC:.c=.o)))
 TTFOBJ  := $(B)/ttf/html_lib.o $(B)/ttf/htmlttf_class.o $(B)/ttf/htmlttf_render.o $(B)/ttf/htmlttf_print.o $(B)/html_parse.o $(B)/html_layout.o $(B)/html_select.o $(B)/html_clip.o $(B)/html_check.o \
-           $(B)/html_print.o $(B)/html_afm.o $(B)/html_export.o $(B)/html_argb.o $(B)/html_path.o $(B)/html_image.o $(FTOBJ)
+           $(B)/html_print.o $(B)/html_afm.o $(B)/html_export.o $(B)/html_argb.o $(B)/html_path.o $(B)/html_image.o $(B)/html_scroll.o $(FTOBJ)
 
 all: charcheck bin/html.gadget bin/htmlttf.gadget bin/HTMLDemo $(DEMOFILES) $(FONTFILES)
 
@@ -124,6 +124,10 @@ test/hosttest: test/hosttest.c src/html_parse.c src/html_layout.c src/html_selec
 test/pathtest: test/pathtest.c src/html_path.c src/html_core.h
 	cc -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/pathtest.c src/html_path.c
 
+# host test of the scroll distances and keys
+test/scrolltest: test/scrolltest.c src/html_scroll.c src/html_core.h
+	cc -g -Wall -Wextra -fsanitize=address,undefined -o $@ test/scrolltest.c src/html_scroll.c
+
 # host preview of the FreeType renderer: renders a page into preview.ppm
 HOSTFTSRC := ttf/ftbase_html.c $(FT)/src/base/ftinit.c $(FT)/src/base/ftsystem.c $(FT)/src/base/ftdebug.c \
              $(FT)/src/base/ftbitmap.c $(FT)/src/base/ftsynth.c $(FT)/src/base/fttype1.c \
@@ -174,10 +178,11 @@ CHECKS  := demo/example.html:400 demo/tabellen.html:400 demo/umfluss.html:400 de
 
 # the print engine must write PostScript and PDF that Ghostscript reads
 # without complaint (checked only if gs is installed)
-check: test/hosttest test/hostprint test/pathtest test/charsettest
+check: test/hosttest test/hostprint test/pathtest test/charsettest test/scrolltest
 	@mkdir -p build/test; fail=0; \
 	./test/pathtest || fail=1; \
 	./test/charsettest || fail=1; \
+	./test/scrolltest || fail=1; \
 	for t in $(CHECKS); do f=$${t%:*}; w=$${t#*:}; n=$$(basename $$f .html); \
 		if ./test/hosttest $$f $$w > build/test/$$n.out && \
 		   diff -u test/$$n.expected build/test/$$n.out; then echo "ok   $$f"; \
@@ -219,6 +224,6 @@ $(eval $(call DOXYGEN_DOCS,docs-html,html.gadget,$(DOCVERSION),include/gadgets/h
 $(eval $(call DOXYGEN_DOCS,docs-htmlttf,htmlttf.gadget,$(DOCVERSION),include/gadgets/html.h include/gadgets/htmlttf.h,build/docs/htmlttf.gadget))
 
 clean:
-	rm -rf build bin dist test/hosttest test/hostprint test/pathtest test/charsettest test/ttfpreview test/ttfprint preview.ppm
+	rm -rf build bin dist test/hosttest test/hostprint test/pathtest test/charsettest test/scrolltest test/ttfpreview test/ttfprint preview.ppm
 
 .PHONY: all clean check check-update preview print-preview print-ttf afm dist icons ttf020
