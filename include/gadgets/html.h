@@ -271,7 +271,7 @@
  */
 #define HTML_ImageHook      (HTML_Dummy + 33)
 
-/** Message of #HTML_ImageHook. Read the first three fields, set the others
+/** @brief Message of #HTML_ImageHook. Read the first three fields, set the others
  *  for #HTMLIMR_File and #HTMLIMR_Memory. */
 struct HTMLImageMsg {
     CONST_STRPTR him_Source;        /**< the src attribute as it is in the document, entities decoded */
@@ -450,7 +450,7 @@ struct GadgetInfo;
  */
 #define HTMLM_HandleKey     (HTML_Dummy + 0x105)
 
-/** Message of #HTMLM_Scroll. */
+/** @brief Message of #HTMLM_Scroll. */
 struct hmScroll {
     ULONG              MethodID;    /**< #HTMLM_Scroll */
     struct GadgetInfo *hms_GInfo;   /**< filled in by DoGadgetMethod() */
@@ -459,7 +459,7 @@ struct hmScroll {
     LONG               hms_Y;       /**< units down, negative up, 0 = stay */
 };
 
-/** Message of #HTMLM_HandleKey. */
+/** @brief Message of #HTMLM_HandleKey. */
 struct hmHandleKey {
     ULONG              MethodID;        /**< #HTMLM_HandleKey */
     struct GadgetInfo *hmk_GInfo;       /**< filled in by DoGadgetMethod() */
@@ -709,7 +709,7 @@ struct hmHandleKey {
  */
 #define HTMLM_Export        (HTML_Dummy + 0x100)
 
-/** Message of #HTMLM_Export and the tag list of #HTMLM_PrintBegin. */
+/** @brief Message of #HTMLM_Export and the tag list of #HTMLM_PrintBegin. */
 struct hmExport {
     ULONG           MethodID;   /**< #HTMLM_Export */
     struct TagItem *hme_Tags;   /**< HTMLEX_... tags */
@@ -727,7 +727,7 @@ struct hmExport {
 #define HTMLEX_FontSize     (HTMLEX_Dummy + 9)   /**< LONG: normal text in 1/10 points, default 100; headings and font size scale with it */
 #define HTMLEX_Serif        (HTMLEX_Dummy + 10)  /**< BOOL: text in Times instead of Helvetica, default FALSE */
 #define HTMLEX_Backgrounds  (HTMLEX_Dummy + 11)  /**< BOOL: print background colours, default TRUE */
-#define HTMLEX_Footer       (HTMLEX_Dummy + 12)  /**< STRPTR: centred text in the bottom margin, %p page, %n pages (e.g. "%p / %n"); default none */
+#define HTMLEX_Footer       (HTMLEX_Dummy + 12)  /**< STRPTR: centred text in the bottom margin, "%p" = page, "%n" = pages (e.g. "%p / %n"); default none */
 #define HTMLEX_Title        (HTMLEX_Dummy + 13)  /**< STRPTR: title of the PDF information and the PostScript header, default the document title */
 #define HTMLEX_FirstPage    (HTMLEX_Dummy + 14)  /**< LONG: first page to write, from 1, default 1 */
 #define HTMLEX_LastPage     (HTMLEX_Dummy + 15)  /**< LONG: last page to write, default the last page */
@@ -757,7 +757,7 @@ struct hmExport {
 #define HTMLEXF_PS          0   /**< #HTMLEX_Format: PostScript */
 #define HTMLEXF_PDF         1   /**< #HTMLEX_Format: PDF */
 
-/** Message of #HTMLEX_ProgressHook. */
+/** @brief Message of #HTMLEX_ProgressHook. */
 struct HTMLExportProgress {
     LONG Page;                      /**< the page about to be written, from 1 */
     LONG Pages;                     /**< pages of the document */
@@ -823,13 +823,13 @@ struct HTMLExportProgress {
  */
 #define HTMLM_PrintEnd      (HTML_Dummy + 0x103)
 
-/** Message of #HTMLM_PrintBegin. */
+/** @brief Message of #HTMLM_PrintBegin. */
 struct hmPrintBegin {
     ULONG           MethodID;   /**< #HTMLM_PrintBegin */
     struct TagItem *hmpb_Tags;  /**< HTMLEX_... tags */
 };
 
-/** Message of #HTMLM_PrintRender. */
+/** @brief Message of #HTMLM_PrintRender. */
 struct hmPrintRender {
     ULONG  MethodID;                /**< #HTMLM_PrintRender */
     LONG   hmpr_Page;               /**< page, from 1 */

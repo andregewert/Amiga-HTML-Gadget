@@ -20,7 +20,7 @@
             (select #l "html.gadget (bitmap fonts)" "html.gadget (Bitmap-Fonts)")
             (select #l "htmlttf.gadget (TrueType fonts, FreeType)" "htmlttf.gadget (TrueType-Schriften, FreeType)")
             (select #l "Bitstream Vera fonts to FONTS:_TrueType" "Bitstream-Vera-Schriften nach FONTS:_TrueType")
-            (select #l "Developer files (includes, Autodocs)" "Entwickler-Dateien (Includes, Autodocs)"))
+            (select #l "Developer files (includes, Autodocs, AmigaGuide)" "Entwickler-Dateien (Includes, Autodocs, AmigaGuide)"))
         (default 7)))
 
 (if (IN #parts 0)

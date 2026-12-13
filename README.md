@@ -127,7 +127,8 @@ All attributes and methods are described in the public headers
 [`include/gadgets/html.h`](include/gadgets/html.h) and
 [`include/gadgets/htmlttf.h`](include/gadgets/htmlttf.h) and in the Autodocs
 [`doc/html_gadget.doc`](doc/html_gadget.doc) and
-[`doc/htmlttf_gadget.doc`](doc/htmlttf_gadget.doc); the header also shows how an
+[`doc/htmlttf_gadget.doc`](doc/htmlttf_gadget.doc); the archive also has the
+reference as AmigaGuide (`Developer/html.gadget.guide`). The header also shows how an
 application secures its stack.
 
 ## Building
@@ -141,7 +142,8 @@ git submodule update --init   # once after cloning (or: git clone --recursive)
 make            # classes, HTMLDemo, demo pages and fonts in bin/
 make check      # parser, layout and printing tests on the host
 make docs       # HTML reference with Doxygen in build/docs (needs doxygen)
-make dist       # Aminet archive dist/html_gadget.lha
+make guide      # the same as AmigaGuide: build/html.gadget.guide (needs doxygen)
+make dist       # Aminet archive dist/html_gadget.lha (needs doxygen)
 ```
 
 The sources are ISO-8859-1 encoded; GitHub shows their umlauts as replacement characters.

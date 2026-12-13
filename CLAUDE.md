@@ -72,6 +72,9 @@ mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in d
   Ausgenommen sind die sfdc-Ausgabe (`include/clib`, `proto`, `inline`), FreeTypes
   Konfigurationsheader und das erzeugte `src/html_afm.c`. Vor einem Commit, der Kommentare oder
   Schnittstellen ändert, muss `make docs` ohne Warnung laufen.
+- `make guide`: AmigaGuide-Referenz beider Klassen aus den öffentlichen Headern nach
+  `build/html.gadget.guide` (`amiga-devkit/tools/doxy2guide.py`); `make dist` ruft es auf und legt
+  sie nach `Developer/`. Strukturen im Header brauchen `@brief`, sonst bleibt NAME im Guide leer.
 - `make preview`: rendert `demo/example.html` auf dem Host mit dem FreeType-Renderer nach
   `preview.ppm`. `make icons`: Beispiel-Icons aller Stile nach `icons/` und `icons/preview.png`.
 - `make` baut `htmlttf.gadget` zusätzlich für 68020–68060 nach `bin/68020/` (eigene Objekte

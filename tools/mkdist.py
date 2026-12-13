@@ -48,6 +48,7 @@ def main():
     copytree(b('include', 'fd'), os.path.join(dev, 'FD'))
     copytree(b('sfd'), os.path.join(dev, 'SFD'))
     copytree(b('doc'), os.path.join(dev, 'Autodocs'))
+    copy(b('build', 'html.gadget.guide'), os.path.join(dev, 'html.gadget.guide'))   # make guide
 
     docs = os.path.join(PKG, 'Docs')
     latin1_copy(b('README.de.md'), os.path.join(docs, 'LiesMich.txt'))
@@ -72,6 +73,7 @@ def main():
              ('html_gadget.readme', 'readme', WBPROJECT, dict(default_tool=mv)),
              ('LICENSE', 'license', WBPROJECT, dict(default_tool=mv)),
              ('Docs/LiesMich.txt', 'readme', WBPROJECT, dict(default_tool=mv)),
+             ('Developer/html.gadget.guide', 'readme', WBPROJECT, dict(default_tool=mv)),
              ('Demo/HTMLDemo', 'demo', WBTOOL,
               dict(stack=16384, tooltypes=('(TTF)', '(FONTSET=Vera)', '(SIZE=12)', '(IMAGES=HOOK)',
                                            '(CHARSET=UTF-8)',
