@@ -47,7 +47,9 @@ Readme-Dateien, „Über“-Seiten oder kleine Offline-Browser.
   Speicher, z. B. die Teile einer E-Mail (V1.3).
 * Wahlweise wie bei GitHub: dünne Linien in Tabellen ohne Rahmen, grauer Hintergrund für
   Code, Balken bei Zitaten, Bilder auf Textbreite verkleinert (V1.2).
-* Zeichensatz: Latin-1; UTF-8 wird erkannt und umgewandelt. Alle HTML-4-Latin-1-Entities,
+* Zeichensatz: Latin-1 und Windows-1252; UTF-8 wird erkannt und umgewandelt, eine Angabe im
+  `meta`-Tag hilft im Zweifel und ist lesbar (`HTML_Charset`, V1.3).
+  Das Programm kann den Zeichensatz auch vorgeben (`HTML_ForceCharset`, V1.3). Alle HTML-4-Latin-1-Entities,
   `&#nnn;`, `&#xhh;`; typografische Zeichen, Pfeile und Vergleichszeichen werden durch ASCII
   ersetzt (`&euro;` → „EUR“, `&hellip;` → „...“, `⇒` → „=>“, `≤` → „<=“), andere Zeichen
   außerhalb von Latin-1 werden zu „?“.
@@ -91,8 +93,8 @@ endet auf `68020+`); html.gadget gibt es nur für 68000.
 Die Demo läuft direkt aus dem Archiv: `Demo/HTMLDemo`, oder `HTMLDemo TTF` für
 htmlttf.gadget (Optionen `FONTSET Vera|DejaVu|Noto`, `SIZE n`). `IMAGES DEFAULT|OFF|HOOK`
 zeigt, woher Bilder kommen: ohne Hook, gar keine oder über den Beispiel-`HTML_ImageHook` (Seite
-`bildquellen.html`). Von der Workbench gestartet liest sie dieselben Optionen aus den Tooltypes
-(`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `FILE=…`; im
+`bildquellen.html`), `CHARSET name` gibt den Zeichensatz vor. Von der Workbench gestartet liest sie dieselben Optionen aus den Tooltypes
+(`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `CHARSET=…`, `FILE=…`; im
 Icon als abgeschaltete Beispiele in Klammern) und öffnet Projekte, deren Default-Tool HTMLDemo
 ist. Ohne Installation findet sie die Klassen in ihrer eigenen Schublade.
 

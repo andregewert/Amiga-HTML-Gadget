@@ -1,0 +1,8 @@
+charset: utf-8
+title: (none)  utf8=0 links=0 fonts=4
+size 600 x 25, 5 items, 0 anchors
+TEXT   x=   8 y=   8 w=  14 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'in'
+TEXT   x=  29 y=   8 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Latin-1'
+TEXT   x=  85 y=   8 w=  84 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'umgewandelt:'
+TEXT   x= 176 y=   8 w=  21 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'הצü'
+TEXT   x= 204 y=   8 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'ß'

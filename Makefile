@@ -95,9 +95,10 @@ bin/%: demo/%
 # Amiga sources and texts must be ISO-8859-1: "make charcheck" refuses UTF-8
 # sequences (amiga-devkit/make/charcheck.mk).
 # Not checked: README*.md (GitHub) and tools/*.py (host only), both UTF-8.
-LATIN1  := $(wildcard src/*.c src/*.h include/*/*.h include/fd/*.fd sfd/*.sfd \
+# test/zs-utf8.html is UTF-8 on purpose (test of the character set detection)
+LATIN1  := $(filter-out test/zs-utf8.html,$(wildcard src/*.c src/*.h include/*/*.h include/fd/*.fd sfd/*.sfd \
            demo/*.c demo/*.html test/*.c test/*.html test/*.expected \
-           ttf/*.c ttf/include/*.h doc/*.doc package/* LICENSE Makefile)
+           ttf/*.c ttf/include/*.h doc/*.doc package/* LICENSE Makefile))
 include $(DEVKIT)/make/charcheck.mk
 
 $(B)/%.o: src/%.c src/html_core.h src/html_print.h src/html_export.h src/html_image.h src/html_private.h include/gadgets/html.h
@@ -134,6 +135,9 @@ test/ttfpreview: test/ttfpreview.c src/htmlttf_render.c src/htmlttf_render.h src
 
 # host test of the print engine (PostScript/PDF)
 PRINTSRC := src/html_print.c src/html_afm.c src/html_parse.c src/html_layout.c src/html_select.c
+test/charsettest: test/charsettest.c src/html_parse.c src/html_core.h
+	cc -g -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ test/charsettest.c src/html_parse.c
+
 test/hostprint: test/hostprint.c $(PRINTSRC) src/html_print.h src/html_core.h
 	cc -g -Wall -Wextra -fsanitize=address,undefined -Isrc -o $@ test/hostprint.c $(PRINTSRC)
 
@@ -165,13 +169,15 @@ preview: test/ttfpreview
 # page:width pairs; the full hosttest output must match test/<page>.expected
 CHECKS  := demo/example.html:400 demo/tabellen.html:400 demo/umfluss.html:400 demo/bildquellen.html:400 \
            test/floats.html:300 test/rowspan.html:400 test/checkbox.html:400 \
-           test/kacheln.html:400
+           test/kacheln.html:400 \
+           test/zs-utf8.html:600 test/zs-1252.html:600 test/zs-latin9.html:600 test/zs-falsch.html:600
 
 # the print engine must write PostScript and PDF that Ghostscript reads
 # without complaint (checked only if gs is installed)
-check: test/hosttest test/hostprint test/pathtest
+check: test/hosttest test/hostprint test/pathtest test/charsettest
 	@mkdir -p build/test; fail=0; \
 	./test/pathtest || fail=1; \
+	./test/charsettest || fail=1; \
 	for t in $(CHECKS); do f=$${t%:*}; w=$${t#*:}; n=$$(basename $$f .html); \
 		if ./test/hosttest $$f $$w > build/test/$$n.out && \
 		   diff -u test/$$n.expected build/test/$$n.out; then echo "ok   $$f"; \
@@ -213,6 +219,6 @@ $(eval $(call DOXYGEN_DOCS,docs-html,html.gadget,$(DOCVERSION),include/gadgets/h
 $(eval $(call DOXYGEN_DOCS,docs-htmlttf,htmlttf.gadget,$(DOCVERSION),include/gadgets/html.h include/gadgets/htmlttf.h,build/docs/htmlttf.gadget))
 
 clean:
-	rm -rf build bin dist test/hosttest test/hostprint test/pathtest test/ttfpreview test/ttfprint preview.ppm
+	rm -rf build bin dist test/hosttest test/hostprint test/pathtest test/charsettest test/ttfpreview test/ttfprint preview.ppm
 
 .PHONY: all clean check check-update preview print-preview print-ttf afm dist icons ttf020

@@ -13,11 +13,13 @@ htmlttf.gadget/HTMLTTF_Size
 htmlttf.gadget/HTML_Anchor
 htmlttf.gadget/HTML_AutoAnchors
 htmlttf.gadget/HTML_BaseDir
+htmlttf.gadget/HTML_Charset
 htmlttf.gadget/HTML_ClearSelection
 htmlttf.gadget/HTML_CodeStyle
 htmlttf.gadget/HTML_Copy
 htmlttf.gadget/HTML_File
 htmlttf.gadget/HTML_FitImages
+htmlttf.gadget/HTML_ForceCharset
 htmlttf.gadget/HTML_Frame
 htmlttf.gadget/HTML_HasSelection
 htmlttf.gadget/HTML_ImageError
@@ -76,7 +78,8 @@ htmlttf.gadget/HTML_Visible
     HTML_Left, HTML_TotalWidth, HTML_VisibleWidth, HTML_LinkURL, HTML_Anchor,
     HTML_SystemColors, HTML_Margin, HTML_LineHeight, HTML_AutoAnchors,
     HTML_FitImages, HTML_TableGrid, HTML_CodeStyle, HTML_Frame, HTML_NumLinks,
-    HTML_BaseDir, HTML_LoadImages, HTML_ImageHook (V1.3),
+    HTML_BaseDir, HTML_Charset (V1.3),
+    HTML_ForceCharset (V1.3), HTML_LoadImages, HTML_ImageHook (V1.3),
     HTML_ImagesTotal, HTML_ImagesLoaded, HTML_ImageError, HTML_Copy,
     HTML_SelectAll, HTML_ClearSelection, HTML_HasSelection,
     HTML_SelectedText, HTMLTTF_FontDir, HTMLTTF_FontSet, HTMLTTF_Size, HTMLTTF_FontSetName
@@ -334,7 +337,27 @@ htmlttf.gadget/HTML_Visible
     Set (V1.3): the directory for the pictures of this and every later
     HTML_Text, up to 255 characters, copied. NULL or "" (default): the
     current directory. HTML_File always uses the directory of its file.
-htmlttf.gadget/HTML_ClearSelection          htmlttf.gadget/HTML_ClearSelection
+htmlttf.gadget/HTML_Charset                        htmlttf.gadget/HTML_Charset
+
+   NAME
+    HTML_Charset -- (STRPTR) charset named in a <meta> tag (V1.3)
+
+   USAGE
+    (OM_GET)
+
+   FUNCTION
+    The character set the document names in its head, as written, e.g.
+    "UTF-8", from <meta charset> or <meta http-equiv="Content-Type">; NULL
+    if it names none. It is only what the document says. Without
+    HTML_ForceCharset the gadget looks at the text itself: valid UTF-8 with characters outside ASCII is UTF-8
+    whatever the tag says; if the tag says UTF-8, single broken bytes do
+    not matter; everything else is ISO-8859-1 with the Windows-1252
+    characters 128 to 159, or ISO-8859-15 if the tag says so. Other
+    character sets are not converted.
+
+   SEE ALSO
+    HTML_ForceCharset, HTML_Text
+htmlttf.gadget/HTML_ClearSelection          htmlttf.gadget/HTML_ClearSelection
 
    NAME
     HTML_ClearSelection -- (BOOL) remove the text selection (V1)
@@ -410,6 +433,28 @@ htmlttf.gadget/HTML_ClearSelection          htmlttf.gadget/HTML_ClearSelection
 
    SEE ALSO
     HTML_Margin
+htmlttf.gadget/HTML_ForceCharset              htmlttf.gadget/HTML_ForceCharset
+
+   NAME
+    HTML_ForceCharset -- (STRPTR) charset of the documents (V1.3)
+
+   USAGE
+    (OM_NEW, OM_SET, OM_GET)
+
+   FUNCTION
+    For applications that know the character set, e.g. from the MIME header
+    of a mail: overrules the detection and the <meta> tag for this and every
+    later HTML_Text and HTML_File until it is changed. A document already
+    shown stays as it is. The name (up to 31 characters) is copied; case
+    does not matter: "UTF-8" (broken bytes are taken as Windows-1252),
+    "ISO-8859-1" and "Windows-1252" (treated the same), "ISO-8859-15".
+
+    NULL (default), other names and "US-ASCII" leave the detection on. Set
+    it only if the source is reliable: UTF-8 shown as ISO-8859-1 is
+    unreadable, the detection would get it right.
+
+   SEE ALSO
+    HTML_Charset, HTML_Text
 htmlttf.gadget/HTML_Frame                            htmlttf.gadget/HTML_Frame
 
    NAME
@@ -631,7 +676,8 @@ htmlttf.gadget/HTML_ImagesLoaded              htmlttf.gadget/HTML_ImagesLoaded
     (OM_NEW, OM_SET, OM_GET) -- set only from the application's process
 
    FUNCTION
-    The text is copied. Latin-1 or UTF-8 (detected automatically).
+    The text is copied. Latin-1, Windows-1252 or UTF-8
+    (detected automatically, see HTML_Charset).
     Relative picture paths are resolved against HTML_BaseDir, by default
     the current directory.
 htmlttf.gadget/HTML_Title                            htmlttf.gadget/HTML_Title

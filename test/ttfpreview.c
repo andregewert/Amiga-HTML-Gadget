@@ -134,7 +134,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 16; i++) R.penrgb[i] = 0xAAAAAA;
     R.penrgb[2] = 0; R.penrgb[7] = 0xFFFFFF;
 
-    doc = html_parse(buf, len);
+    doc = html_parse(buf, len, 0);
     R.doc = doc; R.activelink = -1;
     if (doc->background) R.bgimg = load_rgba(basedir, doc->background);
     for (n = doc->root; n; ) {           /* pictures */

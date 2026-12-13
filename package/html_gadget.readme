@@ -82,6 +82,14 @@ History
  - HTML_BaseDir can be set: the directory for the pictures of HTML_Text
  - html.gadget: pictures with an alpha channel (PNG) are blended with the
    background on RTG screens (transparent parts were black)
+ - character set: a meta tag naming the charset is evaluated (UTF-8 with
+   broken bytes, ISO-8859-15), the new attribute HTML_Charset returns it;
+   Windows-1252 quotes, dashes and the euro sign are shown in any text
+ - new attribute HTML_ForceCharset: the application sets the charset, e.g.
+   from the MIME header of a mail, instead of the detection; HTMLDemo has
+   the option CHARSET for it
+ - typographic quotes in attributes and angle quotes in the text no longer
+   disturb the HTML around them
  - export: HTMLEX_BackgroundImages writes the tiled background pictures of
    page, tables and cells to PDF and PostScript level 2; off by default
  - HTMLDemo: new page on picture sources; links to devices are not followed;
@@ -181,6 +189,15 @@ Versionsgeschichte
  - HTML_BaseDir ist setzbar: das Verzeichnis für die Bilder von HTML_Text
  - html.gadget: Bilder mit Alphakanal (PNG) werden auf RTG-Screens mit dem
    Hintergrund gemischt (durchsichtige Teile waren schwarz)
+ - Zeichensatz: Ein Meta-Tag mit dem Zeichensatz wird ausgewertet (UTF-8
+   mit defekten Bytes, ISO-8859-15), das neue Attribut HTML_Charset liefert
+   ihn; Anführungszeichen, Gedankenstriche und Euro aus Windows-1252 werden
+   in jedem Text dargestellt
+ - neues Attribut HTML_ForceCharset: Das Programm gibt den Zeichensatz vor,
+   z. B. aus dem MIME-Header einer E-Mail, statt der Erkennung; HTMLDemo
+   hat dafür die Option CHARSET
+ - typografische Anführungszeichen in Attributen und einfache spitze im
+   Text stören das HTML darum herum nicht mehr
  - Export: HTMLEX_BackgroundImages schreibt die gekachelten
    Hintergrundbilder von Seite, Tabellen und Zellen in PDF und PostScript
    Level 2; ohne das Tag wie bisher nicht

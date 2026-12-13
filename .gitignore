@@ -5,6 +5,7 @@
 /test/hosttest
 /test/hostprint
 /test/pathtest
+/test/charsettest
 /test/ttfprint
 /test/ttfpreview
 *.o

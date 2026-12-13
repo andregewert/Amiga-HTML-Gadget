@@ -1,0 +1,9 @@
+charset: ISO-8859-15
+title: (none)  utf8=0 links=0 fonts=4
+size 600 x 25, 6 items, 0 anchors
+TEXT   x=   8 y=   8 w=  14 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 '20'
+TEXT   x=  29 y=   8 w=  28 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'EUR,'
+TEXT   x=  64 y=   8 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'S'
+TEXT   x=  78 y=   8 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'Z'
+TEXT   x=  92 y=   8 w=  49 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'OEuvre,'
+TEXT   x= 148 y=   8 w=   7 h=  9 b= 6 f= 2 st=00 l=-1 c=00000000 'ä'

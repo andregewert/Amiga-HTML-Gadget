@@ -34,7 +34,8 @@
  * background), img (align=left/right floats with text flowing around it,
  * hspace, vspace, br clear), input (as boxes; checkboxes and radio buttons
  * with their state, read only). The HTML 4 Latin-1 entities and numeric
- * entities; UTF-8 input is detected and converted to Latin-1. Not
+ * entities; UTF-8 input is detected and converted to Latin-1, see
+ * #HTML_Charset. Not
  * supported: CSS, JavaScript, frames, floating tables, usable forms.
  *
  * @par Usage
@@ -111,7 +112,8 @@
 /**
  * @brief HTML source to display.
  *
- * The text is copied. ISO-8859-1 or UTF-8 (detected automatically).
+ * The text is copied. ISO-8859-1, Windows-1252 or UTF-8 (detected
+ * automatically, see #HTML_Charset).
  * Relative picture paths are resolved against #HTML_BaseDir, by default the
  * current directory. Set it only from the application's process. Getting
  * it returns the copy.
@@ -137,6 +139,48 @@
  * Type: STRPTR. Applicability: G.
  */
 #define HTML_Title          (HTML_Dummy + 3)
+
+/**
+ * @brief Character set the document names in a meta tag of its head, NULL
+ *        if it names none (V1.3).
+ *
+ * As written, e.g. "UTF-8", from @c meta @c charset or @c meta
+ * @c http-equiv="Content-Type"; compare it without case. Valid until the
+ * next document is set. It is only what the document says. Without
+ * #HTML_ForceCharset the gadget looks at the text itself:
+ * - valid UTF-8 with characters outside ASCII is UTF-8, whatever the meta
+ *   tag says;
+ * - if the tag says UTF-8, single broken bytes do not matter;
+ * - everything else is ISO-8859-1 with the Windows-1252 characters 128 to
+ *   159, or ISO-8859-15 if the tag says so.
+ *
+ * Other character sets are not converted: the application can do that
+ * before it sets #HTML_Text. The gadget shows ISO-8859-1, some characters
+ * outside it get a replacement ("EUR", straight quotes), others "?".
+ *
+ * Type: STRPTR. Applicability: G.
+ */
+#define HTML_Charset        (HTML_Dummy + 34)
+
+/**
+ * @brief Character set of the documents, instead of detecting it (V1.3).
+ *
+ * For applications that know it, e.g. from the MIME header of a mail. It
+ * overrules the detection and the document's meta tag (#HTML_Charset) for
+ * this and every later #HTML_Text and #HTML_File until it is changed; a
+ * document already shown stays as it is. The name is copied, without case:
+ * - "UTF-8": broken bytes are taken as Windows-1252, one by one;
+ * - "ISO-8859-1", "Windows-1252": the same, 128 to 159 are the characters
+ *   of Windows-1252;
+ * - "ISO-8859-15".
+ *
+ * NULL, "", other names and "US-ASCII" (often said of texts that are not)
+ * leave the detection on. Set it only if the source is reliable: UTF-8
+ * shown as ISO-8859-1 is unreadable, the detection would get it right.
+ *
+ * Type: STRPTR (up to 31 characters). Applicability: I S G. Default: NULL.
+ */
+#define HTML_ForceCharset   (HTML_Dummy + 35)
 
 /**
  * @brief Directory of the document, for relative pictures and links.

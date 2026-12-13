@@ -70,7 +70,7 @@ int main(int argc, char **argv)
 
     if (!f) return 1;
     len = fread(buf, 1, sizeof(buf) - 1, f);
-    doc = html_parse(buf, len);
+    doc = html_parse(buf, len, 0);
     if (!doc) { puts("parse failed"); return 1; }
     memset(&env, 0, sizeof(env));
     env.text_width = tw;
@@ -91,6 +91,7 @@ int main(int argc, char **argv)
     }
     env.margin = 8;
     env.generation = 1;
+    if (doc->charset) printf("charset: %s\n", doc->charset);
     printf("title: %s  utf8=%d links=%ld fonts=%lx\n", doc->title ? doc->title : "(none)",
            doc->utf8, doc->nlinks, html_fonts_used(doc));
     lay = html_layout(doc, &env, width);

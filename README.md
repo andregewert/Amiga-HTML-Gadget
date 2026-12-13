@@ -47,7 +47,9 @@
   from memory, e.g. the parts of an e-mail (V1.3).
 * Optional GitHub look: thin lines in tables without border, grey code backgrounds, a bar for
   quotes, pictures scaled down to the text width (V1.2).
-* Character set: Latin-1; UTF-8 documents are detected and converted. All HTML 4 Latin-1
+* Character set: Latin-1 and Windows-1252; UTF-8 documents are detected and converted, a charset
+  in a `meta` tag helps in doubt and can be read (`HTML_Charset`, V1.3).
+  The application can also set the charset (`HTML_ForceCharset`, V1.3). All HTML 4 Latin-1
   entities, `&#nnn;`, `&#xhh;`; typographic characters, arrows and comparison signs get ASCII
   replacements (`&euro;` → "EUR", `&hellip;` → "...", `⇒` → "=>", `≤` → "<="), other
   characters outside Latin-1 become "?".
@@ -91,8 +93,8 @@ ends in `68020+`); html.gadget exists only as 68000 build.
 The demo runs directly from the archive: `Demo/HTMLDemo`, or `HTMLDemo TTF` for
 htmlttf.gadget (options `FONTSET Vera|DejaVu|Noto`, `SIZE n`). `IMAGES DEFAULT|OFF|HOOK` shows
 where pictures come from: without a hook, none at all, or through the example `HTML_ImageHook`
-(page `bildquellen.html`). Started from the Workbench it reads the same options from its tool
-types (`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `FILE=…`; the icon
+(page `bildquellen.html`), `CHARSET name` sets the character set. Started from the Workbench it reads the same options from its tool
+types (`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `CHARSET=…`, `FILE=…`; the icon
 contains them disabled in parentheses) and opens a project whose default tool is HTMLDemo.
 Without installation it finds the classes in its own drawer.
 

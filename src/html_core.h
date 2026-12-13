@@ -130,21 +130,25 @@ struct HDoc {
     unsigned char *visited;   /**< per link: non-zero once it was followed */
     long           nlinks;    /**< number of links */
     long           maxlinks;  /**< size of the arrays links and visited */
+    char          *charset;   /**< charset named by a meta tag, as written, or NULL */
     int            utf8;      /**< the source was UTF-8 and was converted */
 };
 
 /**
  * @brief Parse an HTML document.
  *
- * The source may be ISO-8859-1 or UTF-8 (detected and converted to
- * ISO-8859-1). Missing end tags are implied the way HTML 4 browsers do.
+ * The source may be ISO-8859-1, Windows-1252, ISO-8859-15 (if a meta tag
+ * says so) or UTF-8 (detected); it is converted to ISO-8859-1. A supported
+ * @p charset overrules the detection and the meta tag. Missing end tags are implied the way HTML 4 browsers do.
  *
  * @param src The source, need not be terminated.
  * @param len Its length.
+ * @param charset Name of its character set; NULL, unknown or US-ASCII:
+ *        detect it.
  * @return The document, or NULL if there is no memory. Free it with
  *         html_free_doc().
  */
-struct HDoc *html_parse(const char *src, long len);
+struct HDoc *html_parse(const char *src, long len, const char *charset);
 
 /**
  * @brief Free a document.

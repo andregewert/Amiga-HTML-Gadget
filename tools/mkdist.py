@@ -74,6 +74,7 @@ def main():
              ('Docs/LiesMich.txt', 'readme', WBPROJECT, dict(default_tool=mv)),
              ('Demo/HTMLDemo', 'demo', WBTOOL,
               dict(stack=16384, tooltypes=('(TTF)', '(FONTSET=Vera)', '(SIZE=12)', '(IMAGES=HOOK)',
+                                           '(CHARSET=UTF-8)',
                                            '(FILE=PROGDIR:example.html)')))]
     for d in ('Classes', 'Demo', 'Developer', 'Docs', 'Source', 'Licenses', 'Icons',
               'Developer/Autodocs'):

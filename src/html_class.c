@@ -135,6 +135,7 @@ struct HTMLData {
     struct HImgSource *sources;          /**< where the pictures of the current document are */
     Object           *self;              /**< the gadget (object of the hook) */
     char              textdir[256];      /**< HTML_BaseDir as set, for HTML_Text */
+    char              forcecharset[32];      /**< HTML_ForceCharset, "" = none */
     LONG              imgtotal;          /**< HTML_ImagesTotal */
     LONG              imgloaded;         /**< HTML_ImagesLoaded */
     char              imgerror[200];     /**< why the first picture failed, "" if none */
@@ -2084,6 +2085,7 @@ static void load_images(struct ImgLoad *il, struct HDoc *doc, struct Screen *scr
 struct ParseArgs {
     CONST_STRPTR  src;                  /**< the source */
     LONG          len;                  /**< its length */
+    const char   *charset;              /**< HTML_ForceCharset, "" = none */
     struct HDoc  *doc;                  /**< gets the document, or NULL */
     ULONG         fonts;                /**< gets the fonts it needs (html_fonts_used()) */
 };
@@ -2092,7 +2094,7 @@ struct ParseArgs {
 static ULONG parse_func(APTR arg)
 {
     struct ParseArgs *pa = arg;
-    if ((pa->doc = html_parse(pa->src, pa->len))) pa->fonts = html_fonts_used(pa->doc);
+    if ((pa->doc = html_parse(pa->src, pa->len, pa->charset))) pa->fonts = html_fonts_used(pa->doc);
     return 0;
 }
 
@@ -2124,6 +2126,7 @@ static BOOL set_document(struct HTMLData *d, CONST_STRPTR src, LONG len, CONST_S
 
     pa.src = copy;
     pa.len = len;
+    pa.charset = d->forcecharset;
     pa.doc = NULL;
     pa.fonts = 0;
     call_big_stack(parse_func, &pa);
@@ -2293,6 +2296,9 @@ static ULONG set_attrs(Class *cl, Object *o, struct opSet *msg)
         switch (tag->ti_Tag) {
         case HTML_LoadImages: d->loadimages = tag->ti_Data ? TRUE : FALSE; break;
         case HTML_ImageHook:  if (!update) d->imagehook = (struct Hook *)tag->ti_Data; break;
+        case HTML_ForceCharset:
+            if (!update) copy_name(d->forcecharset, (CONST_STRPTR)tag->ti_Data, sizeof(d->forcecharset));
+            break;
         case HTML_BaseDir:    if (!update) copy_name(d->textdir, (CONST_STRPTR)tag->ti_Data, sizeof(d->textdir)); break;
         }
     }
@@ -2414,6 +2420,8 @@ static ULONG get_attr(Class *cl, Object *o, struct opGet *msg)
     switch (msg->opg_AttrID) {
     case HTML_Text:         *store = (ULONG)d->source; return 1;
     case HTML_Title:        *store = (ULONG)(d->doc ? d->doc->title : NULL); return 1;
+    case HTML_Charset:      *store = (ULONG)(d->doc ? d->doc->charset : NULL); return 1;
+    case HTML_ForceCharset:  *store = (ULONG)(d->forcecharset[0] ? d->forcecharset : NULL); return 1;
     case HTML_Top:          *store = d->top; return 1;
     case HTML_Total:        *store = d->lay ? d->lay->height : 0; return 1;
     case HTML_Visible:      *store = d->vish; return 1;

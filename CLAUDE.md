@@ -58,7 +58,8 @@ mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in d
 ## Zeichenkodierung: ISO-8859-1
 
 - ISO-8859-1 sind hier: `src/`, `include/`, `sfd/`, `demo/`, `test/`, `ttf/`, `doc/`,
-  `package/`, `LICENSE`, `Makefile`. UTF-8: `README*.md`, `CLAUDE.md`, `tools/*.py`, `.claude/`.
+  `package/`, `LICENSE`, `Makefile`. Einzige Ausnahme: `test/zs-utf8.html` ist absichtlich UTF-8
+  (mit defekten Bytes, nicht umwandeln). UTF-8: `README*.md`, `CLAUDE.md`, `tools/*.py`, `.claude/`.
 - Der Claude-Code-Hook (`.claude/settings.json`) führt `make charcheck` nach jedem Write/Edit aus.
 
 ## Bauen und Testen
@@ -77,7 +78,8 @@ mehrere Module übergreift in `TECHNICAL.md`. Keine Implementierungsdetails in d
 - `make check`: Parser und Layout auf dem Host (ASan/UBSan). Die vollständige Ausgabe von
   `test/hosttest` wird mit `test/<seite>.expected` verglichen.
 - `test/pathtest` (Teil von `make check`) prüft `html_local_path()`: welche `src` als Datei
-  geöffnet werden dürfen. Neue Fälle in die Tabelle dort eintragen.
+  geöffnet werden dürfen. Neue Fälle in die Tabelle dort eintragen. `test/charsettest` prüft
+  ebenso Erkennung und Vorgabe des Zeichensatzes.
 - `make check` erzeugt außerdem mit `test/hostprint` (Druck-Engine `src/html_print.c`) von
   jeder Testseite PostScript und PDF und lässt beide von Ghostscript lesen (Fehlermeldungen
   = FAIL). `make print-preview` rendert die PDFs nach `build/print/*.png` zum Ansehen.

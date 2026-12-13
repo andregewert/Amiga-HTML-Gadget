@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     }
     len = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
-    if (!(doc = html_parse(buf, len))) { fprintf(stderr, "parse failed\n"); return 1; }
+    if (!(doc = html_parse(buf, len, 0))) { fprintf(stderr, "parse failed\n"); return 1; }
     if (!(w = fopen(argv[2], "wb"))) return 1;
     fake_images(doc);
 

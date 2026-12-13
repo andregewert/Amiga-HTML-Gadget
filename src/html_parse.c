@@ -7,6 +7,11 @@
  * tags are implied the way HTML 4 browsers do it for the common cases
  * (p, li, dt/dd, tr, td/th, headings, option, a).
  *
+ * Everything works in ISO-8859-1: prepare_source() converts the source
+ * before it is parsed. What the text is decides its contents, a meta tag
+ * only helps in doubt: programs convert a text (e.g. a mail) and leave the
+ * meta tag as it was. The application can overrule both.
+ *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
  */
@@ -209,7 +214,7 @@ static int put_codepoint(unsigned long cp, char *out)
 {
     static const struct { unsigned short cp; char s[4]; } map[] = {
         { 0x0152, "OE" }, { 0x0153, "oe" }, { 0x0160, "S" },  { 0x0161, "s" },
-        { 0x0178, "Y" },  { 0x0192, "f" },  { 0x02C6, "^" },  { 0x02DC, "~" },
+        { 0x0178, "Y" },  { 0x017D, "Z" },  { 0x017E, "z" },  { 0x0192, "f" },  { 0x02C6, "^" },  { 0x02DC, "~" },
         { 0x2002, " " },  { 0x2003, " " },  { 0x2009, " " },  { 0x200B, "" },
         { 0x200C, "" },   { 0x200D, "" },   { 0x2010, "-" },  { 0x2011, "-" },
         { 0x2013, "-" },  { 0x2014, "-" },  { 0x2018, "'" },  { 0x2019, "'" },
@@ -268,47 +273,147 @@ static int utf8_seq(const unsigned char *p, const unsigned char *end, unsigned l
     return n;
 }
 
+/** Code points of the Windows-1252 characters 128..159, 0 = none. */
+static const unsigned short cp1252[32] = {
+    0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0x017D, 0,
+    0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178
+};
+
+/** Stand for < > " ' (codes 1..4) in the converted source where they
+ *  replace a typographic character, which must not become markup or end an
+ *  attribute value; decode_text() puts the real ones in. */
+static const char marked[] = "<>\"'";
+
 /**
- * @brief Copy the source, turning CR and CR LF into LF and NUL into blanks;
- *        UTF-8 is converted if the text is valid UTF-8 containing at least
- *        one multibyte sequence (or a BOM).
+ * @brief Write the replacement of a character of the source.
+ * @param cp The code point.
+ * @param[out] out Gets 0..3 characters, see @c marked.
+ * @return The number of characters written.
+ */
+static int put_source(unsigned long cp, char *out)
+{
+    int i, k, n;
+
+    if (cp >= 0x80 && cp <= 0x9F) cp = cp1252[cp - 0x80] ? cp1252[cp - 0x80] : '?';
+    n = put_codepoint(cp, out);
+    for (i = 0; i < n; i++)
+        for (k = 0; marked[k]; k++)
+            if (out[i] == marked[k]) { out[i] = (char)(k + 1); break; }
+    return n;
+}
+
+/**
+ * @brief Code point of a byte that is not UTF-8: ISO-8859-1 with the
+ *        Windows-1252 characters, or ISO-8859-15.
+ * @param c The byte (from 0x80).
+ * @param latin9 The document says it is ISO-8859-15.
+ * @return The code point.
+ */
+static unsigned long byte_codepoint(int c, int latin9)
+{
+    if (latin9)
+        switch (c) {
+        case 0xA4: return 0x20AC;
+        case 0xA6: return 0x160;
+        case 0xA8: return 0x161;
+        case 0xB4: return 0x17D;
+        case 0xB8: return 0x17E;
+        case 0xBC: return 0x152;
+        case 0xBD: return 0x153;
+        case 0xBE: return 0x178;
+        }
+    return c;
+}
+
+/** Character sets the source can be in. */
+enum {
+    CS_UNKNOWN,                 /**< none named, or not supported: look at the text */
+    CS_UTF8,                    /**< UTF-8 */
+    CS_LATIN1,                  /**< ISO-8859-1 or Windows-1252, treated the same */
+    CS_LATIN9                   /**< ISO-8859-15 */
+};
+
+/**
+ * @brief Find a character set by name (without case). US-ASCII counts as
+ *        unknown: it is often said of texts that are not.
+ * @param name The name, or NULL.
+ * @return CS_*.
+ */
+static int charset_id(const char *name)
+{
+    static const struct { const char *name; int id; } names[] = {
+        { "utf-8", CS_UTF8 }, { "utf8", CS_UTF8 },
+        { "iso-8859-1", CS_LATIN1 }, { "iso8859-1", CS_LATIN1 }, { "iso_8859-1", CS_LATIN1 },
+        { "latin1", CS_LATIN1 }, { "latin-1", CS_LATIN1 },
+        { "windows-1252", CS_LATIN1 }, { "cp1252", CS_LATIN1 }, { "cp-1252", CS_LATIN1 },
+        { "iso-8859-15", CS_LATIN9 }, { "iso8859-15", CS_LATIN9 }, { "iso_8859-15", CS_LATIN9 },
+        { "latin9", CS_LATIN9 }, { "latin-9", CS_LATIN9 },
+    };
+    int i;
+
+    for (i = 0; name && i < (int)(sizeof(names) / sizeof(names[0])); i++)
+        if (!h_stricmp(name, names[i].name)) return names[i].id;
+    return CS_UNKNOWN;
+}
+
+/**
+ * @brief Copy the source as ISO-8859-1, turning CR and CR LF into LF and
+ *        NUL into blanks.
+ *
+ * It is UTF-8 if it is valid UTF-8 with at least one multibyte sequence (or
+ * a BOM), whatever the meta tag says. If the meta tag says UTF-8, broken
+ * bytes are accepted (a mail cut off or put together from parts) as long as
+ * there are more valid sequences. Other bytes are Windows-1252, or
+ * ISO-8859-15 if the meta tag says so. With @p force the text is not
+ * examined; broken bytes in UTF-8 are Windows-1252 then too.
+ *
  * @param pool Pool of the document.
  * @param src The source.
  * @param len Its length.
+ * @param meta The charset of the meta tag, CS_*.
+ * @param force The charset set by the application, CS_*; CS_UNKNOWN: none.
  * @param[out] outlen Gets the length of the copy.
  * @param[out] utf8 Gets non-zero if UTF-8 was converted.
  * @return The terminated copy, or NULL if there is no memory.
  */
-static char *prepare_source(void *pool, const char *src, long len, long *outlen, int *utf8)
+static char *prepare_source(void *pool, const char *src, long len, int meta, int force, long *outlen, int *utf8)
 {
-    const unsigned char *p = (const unsigned char *)src, *end = p + len;
+    const unsigned char *p = (const unsigned char *)src, *end = p + len, *q;
     unsigned long cp;
     char *buf, *o;
-    int multi = 0, valid = 1, n;
+    long multi = 0, bad = 0, high = 0;
+    int bom = 0, latin9 = (force ? force : meta) == CS_LATIN9, n;
 
-    if (len >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) { multi = 1; p += 3; }
-    {
-        const unsigned char *q = p;
-        while (q < end) {
-            if (*q < 0x80) { q++; continue; }
-            if (!(n = utf8_seq(q, end, &cp))) { valid = 0; break; }
-            multi = 1;
-            q += n;
-        }
+    if (len >= 3 && p[0] == 0xEF && p[1] == 0xBB && p[2] == 0xBF) { bom = 1; p += 3; }
+    for (q = p; q < end; q += n) {
+        n = 1;
+        if (*q < 0x80) continue;
+        if ((n = utf8_seq(q, end, &cp))) { multi++; high += n; }
+        else { n = 1; bad++; high++; }
     }
-    *utf8 = valid && multi;
+    if (force) *utf8 = force == CS_UTF8;
+    else *utf8 = bad ? multi > bad && (bom || meta == CS_UTF8) : multi || bom;
 
-    if (!(buf = hsys_alloc(pool, (end - p) + 1))) return 0;
+    /* a single byte may become three characters, a sequence never gets longer */
+    if (!(buf = hsys_alloc(pool, (end - p) + 2 * (*utf8 ? bad : high) + 1))) return 0;
     o = buf;
     while (p < end) {
         if (*p == '\r') {
             *o++ = '\n';
             p++;
             if (p < end && *p == '\n') p++;
-        } else if (*utf8 && *p >= 0x80 && (n = utf8_seq(p, end, &cp))) {
-            o += put_codepoint(cp, o);
-            p += n;
-        } else if (*p == 0) {
+        } else if (*p >= 0x80) {
+            if (*utf8 && (n = utf8_seq(p, end, &cp))) {
+                o += put_source(cp, o);
+                p += n;
+            } else {
+                cp = byte_codepoint(*p++, latin9);
+                if (cp == 0xAD) *o++ = (char)cp;    /* shown, as ever */
+                else o += put_source(cp, o);
+            }
+        } else if (*p < sizeof(marked)) {           /* NUL, or it would mean one of them */
             *o++ = ' '; p++;
         } else {
             *o++ = (char)*p++;
@@ -400,11 +505,6 @@ static long decode_entity(const char *s, const char *end, char *out, int *outn)
         if (!digits) return 0;
         /* Windows-1252 range commonly used in old pages */
         if (cp >= 0x80 && cp <= 0x9F) {
-            static const unsigned short cp1252[32] = {
-                0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
-                0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0, 0, 0,
-                0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
-                0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0, 0, 0x0178 };
             cp = cp1252[cp - 0x80] ? cp1252[cp - 0x80] : '?';
         }
         found = 1;
@@ -426,7 +526,8 @@ static long decode_entity(const char *s, const char *end, char *out, int *outn)
 }
 
 /**
- * @brief Copy text into the pool, decoding entities.
+ * @brief Copy text into the pool, decoding entities and what
+ *        prepare_source() has marked.
  * @param pool The pool.
  * @param s The text.
  * @param len Its length.
@@ -447,6 +548,8 @@ static char *decode_text(void *pool, const char *s, long len, long *outlen, int 
         if (decode && *s == '&' && (used = decode_entity(s + 1, end, o, &n))) {
             o += n;
             s += used + 1;
+        } else if (*s > 0 && *s < (char)sizeof(marked)) {
+            *o++ = marked[*s++ - 1];
         } else {
             *o++ = *s++;
         }
@@ -913,7 +1016,53 @@ static void set_title(struct PState *ps, const char *s, long len)
     ps->doc->title = t;
 }
 
-struct HDoc *html_parse(const char *src, long len)
+/**
+ * @brief The charset a meta tag of the head declares: meta charset, or meta
+ *        http-equiv="Content-Type" with charset=... in its content.
+ * @param ps The tree builder (its document and pool are used).
+ * @param p The source as it is, before prepare_source().
+ * @param end Its end.
+ * @return The name as written, or NULL if there is none.
+ */
+static char *meta_charset(struct PState *ps, const char *p, const char *end)
+{
+    while (p < end) {
+        struct HNode tmp;
+        const char *v, *e;
+        char *name;
+        long i;
+
+        if (*p != '<') { p++; continue; }
+        if (end - p >= 4 && p[1] == '!' && p[2] == '-' && p[3] == '-') {    /* comment */
+            for (p += 4; end - p >= 3 && !(p[0] == '-' && p[1] == '-' && p[2] == '>'); p++) ;
+            if (end - p < 3) return 0;
+            p += 3;
+            continue;
+        }
+        if (end - p < 6 || !h_strnicmp(p, "<body", 5)) return 0;
+        if (h_strnicmp(p, "<meta", 5) || is_alnum((unsigned char)p[5])) { p++; continue; }
+        p = parse_attrs(ps, p + 5, end, &tmp.attrs);
+        if (ps->oom) return 0;
+        if (!(v = html_attr(&tmp, "charset"))) {
+            if (!(v = html_attr(&tmp, "http-equiv")) || h_stricmp(v, "content-type") ||
+                !(v = html_attr(&tmp, "content"))) continue;
+            while (*v && h_strnicmp(v, "charset", 7)) v++;
+            if (!*v) continue;
+            for (v += 7; h_isspace((unsigned char)*v); v++) ;
+            if (*v++ != '=') continue;
+        }
+        while (h_isspace((unsigned char)*v) || *v == '"' || *v == '\'') v++;
+        for (e = v; *e && !h_isspace((unsigned char)*e) && *e != ';' && *e != '"' && *e != '\''; e++) ;
+        if (e == v) continue;
+        if (!(name = hsys_alloc(ps->doc->pool, e - v + 1))) { ps->oom = 1; return 0; }
+        for (i = 0; i < e - v; i++) name[i] = v[i];
+        name[i] = 0;
+        return name;
+    }
+    return 0;
+}
+
+struct HDoc *html_parse(const char *src, long len, const char *charset)
 {
     void *pool;
     struct HDoc *doc;
@@ -933,9 +1082,11 @@ struct HDoc *html_parse(const char *src, long len)
     doc->root->link = -1;
     if (!src) src = "";
     if (len < 0) len = h_strlen(src);
-    if (!(buf = prepare_source(pool, src, len, &slen, &doc->utf8))) goto fail;
-
     ps->doc = doc;
+    doc->charset = meta_charset(ps, src, src + len);
+    if (ps->oom || !(buf = prepare_source(pool, src, len, charset_id(doc->charset), charset_id(charset),
+                                            &slen, &doc->utf8))) goto fail;
+
     ps->stack[0] = doc->root;
     ps->sp = 1;
 
