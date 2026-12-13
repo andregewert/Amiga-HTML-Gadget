@@ -17,7 +17,10 @@
  * Pictures: the pixels come from the image callback as ARGB. PDF gets an
  * image object per picture (transparency as soft mask), PostScript the
  * pixels with colorimage at every place, composed onto white. Tiled
- * background pictures are not printed. Compression: PDF LZW with PNG
+ * background pictures (HPrintOpts.bg_images) are tiling patterns: a PDF
+ * pattern per place (it has the origin of the tiles, see struct Place), in
+ * PostScript a prototype per picture in the setup, level 2 only, composed
+ * onto the background colour below it. Compression: PDF LZW with PNG
  * predictors, PostScript level 2 LZW in ASCII85 (no predictors before
  * level 3), level 1 plain hex. JPEG files (HPrintImage.jpeg) are passed
  * on as they are with DCTDecode: in PDF and in PostScript level 2, there
@@ -71,12 +74,33 @@ struct Out {
     int    oom;                     /**< collecting ran out of memory */
 };
 
+/** A tiled background picture. In PostScript there is one for every colour
+ *  it is composed onto, unless the picture is opaque. */
+struct Tile {
+    void          *img;             /**< the picture */
+    unsigned long  under;           /**< PostScript: the colour below it */
+    long           w;               /**< natural width in layout pixels; 0 = no pixels, not drawn */
+    long           h;               /**< natural height in layout pixels */
+    long           proto;           /**< PostScript: number of the pattern prototype */
+};
+
+/** PDF: a pattern object: a tiled picture with the origin of its tiles. */
+struct Place {
+    long           tile;            /**< index of the tile */
+    long           x;               /**< origin on the page in 1/100 pt, within the first tile */
+    long           y;               /**< same, upwards */
+};
+
 /** State of a print run. */
 struct Ctx {
     struct Out      out;            /**< the output */
     const struct HPrintOpts *opt;   /**< the options */
     void          **imgs;           /**< PDF: the pictures with an image object */
     long            nimgs;          /**< number of them */
+    struct Tile    *tiles;          /**< the tiled background pictures */
+    long            ntiles;         /**< number of them */
+    struct Place   *places;         /**< PDF: the patterns */
+    long            nplaces;        /**< number of them */
     int             pdf14;          /**< a soft mask was written: PDF 1.4 */
     long           *lzwkey;         /**< LZW hash table, allocated when needed */
     short          *lzwcode;        /**< LZW codes of the hash table */
@@ -809,16 +833,20 @@ static int get_image(struct Ctx *c, void *img, struct HPrintImage *pi)
 }
 
 /**
- * @brief A colour byte of a pixel composed onto white.
+ * @brief A colour byte of a pixel composed onto a colour.
  * @param v The pixel 0xAARRGGBB.
  * @param k The byte: 0 red, 1 green, 2 blue.
+ * @param rgb The colour below it.
  * @return The byte.
  */
-static unsigned on_white(unsigned long v, int k)
+static unsigned on_colour(unsigned long v, int k, unsigned long rgb)
 {
-    unsigned a = (unsigned)(v >> 24) & 255, white = 255 * (255 - a) + 127;
-    return (((unsigned)(v >> (16 - 8 * k)) & 255) * a + white) / 255;
+    unsigned a = (unsigned)(v >> 24) & 255, below = ((unsigned)(rgb >> (16 - 8 * k)) & 255) * (255 - a) + 127;
+    return (((unsigned)(v >> (16 - 8 * k)) & 255) * a + below) / 255;
 }
+
+/** @brief on_colour() for white. @param v The pixel. @param k The byte. @return The byte. */
+static unsigned on_white(unsigned long v, int k) { return on_colour(v, k, 0xFFFFFFUL); }
 
 /**
  * @brief The largest box of a picture in the layout.
@@ -933,6 +961,146 @@ static long pdf_image(struct Ctx *c, void *img)
     return -1;
 }
 
+/*****************************************************************************/
+/* tiled background pictures                                                 */
+
+/** @brief Are tiled background pictures printed? @param o The options. @return Non-zero if they are. */
+static int tiling(const struct HPrintOpts *o)
+{
+    return o->bg_images && o->image && (o->format == HP_PDF || o->ps_level != 1);
+}
+
+/**
+ * @brief The background colour below a tiled picture: of its own item or
+ *        the last one before it that contains it, else of the page.
+ * @param c The print run.
+ * @param i Index of the item, -1 for the picture of the page.
+ * @return The colour.
+ */
+static unsigned long under(struct Ctx *c, long i)
+{
+    const struct HItem *it = i >= 0 ? &c->lay->items[i] : 0, *b;
+
+    if (!c->opt->backgrounds) return 0xFFFFFFUL;
+    for (; i >= 0; i--) {
+        b = &c->lay->items[i];
+        if (b->type == IT_RECT && b->color != COL_NONE && b->x <= it->x && b->y <= it->y &&
+            b->x + b->w >= it->x + it->w && b->y + b->h >= it->y + it->h)
+            return colour(c, b->color);
+    }
+    return COL_IS_RGB(c->lay->bgcolor) ? c->lay->bgcolor : 0xFFFFFFUL;
+}
+
+/**
+ * @brief The tile of a background picture.
+ * @param c The print run.
+ * @param img The picture (NULL is allowed).
+ * @param i Index of its item, -1 for the picture of the page.
+ * @return Its index in c->tiles, -1 if none.
+ */
+static long find_tile(struct Ctx *c, void *img, long i)
+{
+    unsigned long col;
+    long k;
+
+    if (!img || !c->ntiles) return -1;
+    col = c->opt->format == HP_PDF ? 0 : under(c, i);
+    for (k = 0; k < c->ntiles; k++)
+        if (c->tiles[k].img == img && c->tiles[k].under == col) return k;
+    return -1;
+}
+
+/** @brief Collect the tiled background pictures of the document (c->tiles). @param c The print run. */
+static void collect_tiles(struct Ctx *c)
+{
+    const struct HPrintOpts *o = c->opt;
+    struct HLayout *lay = c->lay;
+    long i, n = o->bgimg ? 1 : 0;
+
+    if (!tiling(o)) return;
+    for (i = 0; i < lay->nitems; i++)
+        if (lay->items[i].type == IT_RECT && lay->items[i].img) n++;
+    if (!n) return;
+    if (!(c->tiles = hsys_alloc(c->out.pool, n * sizeof(struct Tile)))) { c->out.oom = 1; return; }
+    for (i = -1; i < lay->nitems; i++) {
+        void *img = i < 0 ? o->bgimg : lay->items[i].type == IT_RECT ? lay->items[i].img : 0;
+        struct Tile *t = &c->tiles[c->ntiles];
+        if (!img || find_tile(c, img, i) >= 0) continue;
+        t->img = img;
+        t->under = o->format == HP_PDF ? 0 : under(c, i);
+        t->w = t->h = 0;
+        t->proto = c->ntiles++;
+    }
+}
+
+/**
+ * @brief Origin of the tiles of a place on the current page, moved by
+ *        whole tiles to the bottom left of the page: equal patterns have
+ *        equal origins.
+ * @param c The print run.
+ * @param tile Index of the tile.
+ * @param x Layout x of the place.
+ * @param y Layout y of its top.
+ * @param[out] p Gets the place.
+ */
+static void tile_origin(struct Ctx *c, long tile, long x, long y, struct Place *p)
+{
+    long w = c->tiles[tile].w * 75, h = c->tiles[tile].h * 75;
+
+    p->tile = tile;
+    p->x = X(c, x) % w;
+    p->y = (Y(c, y) - h) % h;
+    if (p->x < 0) p->x += w;
+    if (p->y < 0) p->y += h;
+}
+
+/** @brief Index of the pattern of a place. @param c The print run. @param p The place. @return The index, -1 if none. */
+static long find_place(struct Ctx *c, const struct Place *p)
+{
+    long k;
+    for (k = 0; k < c->nplaces; k++)
+        if (c->places[k].tile == p->tile && c->places[k].x == p->x && c->places[k].y == p->y) return k;
+    return -1;
+}
+
+/**
+ * @brief Fill an area with a tiled picture, as the screen does: the first
+ *        tile at the top left of its item.
+ * @param c The print run.
+ * @param img The picture (NULL: nothing is drawn).
+ * @param i Index of the item, -1 for the picture of the page.
+ * @param x Left of the area in 1/100 pt.
+ * @param y Its bottom.
+ * @param w Width.
+ * @param h Height.
+ */
+static void fill_tiles(struct Ctx *c, void *img, long i, long x, long y, long w, long h)
+{
+    struct Out *o = &c->out;
+    struct Place p;
+    long t = find_tile(c, img, i), k;
+
+    if (t < 0 || !c->tiles[t].w || w <= 0 || h <= 0) return;
+    tile_origin(c, t, i < 0 ? 0 : c->lay->items[i].x, i < 0 ? 0 : c->lay->items[i].y, &p);
+    if (c->opt->format == HP_PDF) {
+        if ((k = find_place(c, &p)) < 0) return;
+        puts_(o, "/Pattern cs /P");
+        put_long(o, k + 1);
+        puts_(o, " scn\n");
+    } else {
+        puts_(o, "HPT");
+        put_long(o, c->tiles[t].proto + 1);
+        puts_(o, " [1 0 0 1 ");
+        put_xy(o, p.x, p.y);
+        puts_(o, "] makepattern setpattern\n");
+    }
+    c->fill = ~0UL;                         /* the colour is set again after it */
+    put_xy(o, x, y);
+    putc_(o, ' ');
+    put_xy(o, w, h);
+    puts_(o, " re f\n");
+}
+
 /**
  * @brief Draw a picture into the box of its item: in PDF the image object,
  *        in PostScript the JPEG file (level 2), LZW in ASCII85 (level 2)
@@ -1037,6 +1205,7 @@ static void draw_item(struct Ctx *c, long i, const struct HPrintOpts *opt)
     case IT_RECT:
         if (opt->backgrounds && it->color != COL_NONE)
             fill_rect(c, it->x, it->y, it->w, it->h, colour(c, it->color));
+        fill_tiles(c, it->img, i, X(c, it->x), Y(c, it->y + it->h), it->w * 75, it->h * 75);
         break;
     case IT_HRULE:
         fill_rect(c, it->x, it->y, it->w, it->h,
@@ -1179,6 +1348,16 @@ long html_print_footer(char *buf, long size, const char *fmt, long page, long pa
     return n;
 }
 
+/** @brief Set the origin of a page. @param c The print run. @param top Layout y of the page top. */
+static void set_origin(struct Ctx *c, long top)
+{
+    const struct HPrintOpts *o = c->opt;
+
+    c->top = top;
+    c->px0 = o->margin[0] * 100;
+    c->py0 = (o->paper_h - o->margin[1]) * 100;
+}
+
 /**
  * @brief Draw a page: background, the items of the page (lines that
  *        reach over the bottom go to the next page) and the footer.
@@ -1196,9 +1375,7 @@ static void draw_page(struct Ctx *c, const struct HPrintOpts *o, long top, long 
     long cw = o->paper_w - o->margin[0] - o->margin[2], ch = o->paper_h - o->margin[1] - o->margin[3];
     long i;
 
-    c->top = top;
-    c->px0 = o->margin[0] * 100;
-    c->py0 = (o->paper_h - o->margin[1]) * 100;
+    set_origin(c, top);
     c->fill = ~0UL;
     c->font = -1;
 
@@ -1210,6 +1387,7 @@ static void draw_page(struct Ctx *c, const struct HPrintOpts *o, long top, long 
     puts_(w, " re W n\n");
     if (o->backgrounds && COL_IS_RGB(lay->bgcolor) && lay->bgcolor != 0xFFFFFF)
         fill_pt(c, o->margin[0] * 100, o->margin[3] * 100, cw * 100, ch * 100, lay->bgcolor);
+    fill_tiles(c, o->bgimg, -1, o->margin[0] * 100, o->margin[3] * 100, cw * 100, ch * 100);
     for (i = 0; i < lay->nitems; i++) {
         struct HItem *it = &lay->items[i];
         if (it->y >= bottom || it->y + it->h <= top) continue;
@@ -1260,6 +1438,86 @@ static const char ps_procs[] =
     "/BT {} def /ET {} def /Td {moveto} bind def /Tj {show} bind def\n"
     "/Tf {exch findfont exch scalefont setfont} bind def\n";
 
+/** Prolog of the tiled background pictures (level 2). HPread: the ASCII85
+ *  data after it as an array of strings, as a pattern is painted more than
+ *  once. HPnext: the data source of the filters, the next string of the
+ *  pattern's D; I (an array, the pattern itself is read only) counts. */
+static const char ps_tiles[] =
+    "/HPread {/HPa currentfile /ASCII85Decode filter def\n"
+    " [ {HPa 16384 string readstring not {exit} if} loop ] HPa flushfile} bind def\n"
+    "/HPnext {I 0 get dup D length lt {D 1 index get I 0 3 index 1 add put exch pop} {pop ()} ifelse} def\n";
+
+/**
+ * @brief Write the pattern prototypes HPT1, HPT2 ... of the tiled
+ *        background pictures (PostScript level 2, in the setup).
+ * @param c The print run.
+ */
+static void ps_patterns(struct Ctx *c)
+{
+    const struct HPrintOpts *o = c->opt;
+    struct Out *w = &c->out;
+    long k, j, i, n, jw, jh;
+
+    for (k = 0; k < c->ntiles && !w->oom; k++) {
+        struct Tile *t = &c->tiles[k];
+        struct HPrintImage pi;
+        struct Small sm;
+        struct Enc e;
+        int comps = 3, usejpeg, opaque = 1;
+
+        if (t->w || !get_image(c, t->img, &pi)) continue;   /* w: opaque, written already */
+        t->w = pi.w;
+        t->h = pi.h;
+        sm.pix = 0;
+        usejpeg = jpeg_info(pi.jpeg, pi.jpeglen, 0, &jw, &jh, &comps) && jpeg_fits(c, jw, jh, pi.w, pi.h);
+        if (!usejpeg) {
+            comps = 3;
+            shrink_image(c, &pi, pi.w, pi.h, &sm);
+            jw = pi.w;
+            jh = pi.h;
+        }
+        n = pi.w * pi.h;
+        if (!usejpeg)
+            for (i = 0; i < n && opaque; i++) opaque = (pi.argb[i] >> 24 & 255) == 255;
+        if (opaque)                             /* the same on every colour */
+            for (j = k + 1; j < c->ntiles; j++)
+                if (c->tiles[j].img == t->img) {
+                    c->tiles[j].w = t->w;
+                    c->tiles[j].h = t->h;
+                    c->tiles[j].proto = k;
+                }
+        puts_(w, "HPread\n");
+        if (usejpeg) {
+            e.w = w;
+            e.a85 = 1;
+            e.tuple = 0;
+            e.tn = e.col = 0;
+            for (i = 0; i < pi.jpeglen; i++) enc_byte(&e, pi.jpeg[i]);
+            a85_end(&e);
+        } else if (lzw_begin(c, &e, 1)) {
+            for (i = 0; i < n; i++)
+                for (j = 0; j < 3; j++) lzw_byte(&e, on_colour(pi.argb[i], (int)j, t->under));
+            lzw_end(&e);
+        }
+        puts_(w, "/HPd exch def\n/HPT");
+        put_long(w, k + 1);
+        puts_(w, " << /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 ");
+        put_xy(w, t->w * 75, t->h * 75);
+        puts_(w, "]\n/XStep "); put_fix(w, t->w * 75);
+        puts_(w, " /YStep "); put_fix(w, t->h * 75);
+        puts_(w, " /D HPd /I [0]\n/PaintProc {begin I 0 0 put ");
+        put_xy(w, t->w * 75, t->h * 75);
+        puts_(w, " scale ");
+        put_long(w, jw); putc_(w, ' '); put_long(w, jh);
+        puts_(w, " 8 ["); put_long(w, jw); puts_(w, " 0 0 "); put_long(w, -jh);
+        puts_(w, " 0 "); put_long(w, jh);
+        puts_(w, usejpeg ? "] {HPnext} /DCTDecode filter " : "] {HPnext} /LZWDecode filter ");
+        puts_(w, comps == 3 ? "false 3 colorimage end} >> def\n" : "image end} >> def\n");
+        shrink_free(c, &sm);
+        if (o->image_free) o->image_free(o->user, &pi);
+    }
+}
+
 /**
  * @brief Write the document as PostScript (DSC comments, prolog, pages).
  * @param c The print run.
@@ -1306,10 +1564,14 @@ static void write_ps(struct Ctx *c, const struct HPrintOpts *o, long *tops, long
         puts_(w, font_names[i]);
         puts_(w, " HPRe\n");
     }
+    if (c->ntiles) puts_(w, ps_tiles);
     puts_(w, "%%EndProlog\n%%BeginSetup\n"
              "/setpagedevice where {pop << /PageSize [");
     put_long(w, o->paper_w); putc_(w, ' '); put_long(w, o->paper_h);
-    puts_(w, "] >> setpagedevice} if\n%%EndSetup\n");
+    puts_(w, "] >> setpagedevice} if\n");
+    ps_patterns(c);
+    puts_(w, "%%EndSetup\n");
+    if (w->oom) return;
 
     for (p = first; p <= last; p++) {
         if (o->progress && o->progress(o->user, p, np)) { w->oom = 2; return; }
@@ -1337,11 +1599,11 @@ static void pdf_obj(struct Out *w, long *offs, long num)
     puts_(w, " 0 obj\n");
 }
 
-/** @brief Collect the pictures of the layout, each once (c->imgs). @param c The print run. */
+/** @brief Collect the pictures of the layout and the tiled ones, each once (c->imgs). @param c The print run. */
 static void collect_images(struct Ctx *c)
 {
     struct HLayout *lay = c->lay;
-    long i, n = 0;
+    long i, n = c->ntiles;
 
     for (i = 0; i < lay->nitems; i++)
         if (lay->items[i].type == IT_IMAGE && lay->items[i].img) n++;
@@ -1350,6 +1612,8 @@ static void collect_images(struct Ctx *c)
         struct HItem *it = &lay->items[i];
         if (it->type == IT_IMAGE && it->img && pdf_image(c, it->img) < 0) c->imgs[c->nimgs++] = it->img;
     }
+    for (i = 0; i < c->ntiles; i++)
+        if (pdf_image(c, c->tiles[i].img) < 0) c->imgs[c->nimgs++] = c->tiles[i].img;
 }
 
 /**
@@ -1452,6 +1716,12 @@ static int pdf_image_obj(struct Ctx *c, long *offs, long num, void *img)
 
     if (!get_image(c, img, &pi)) return 0;
     image_box(c, img, &bw, &bh);            /* used once: the largest place counts */
+    if ((i = find_tile(c, img, -1)) >= 0) { /* tiles have the natural size */
+        c->tiles[i].w = pi.w;
+        c->tiles[i].h = pi.h;
+        if (pi.w > bw) bw = pi.w;
+        if (pi.h > bh) bh = pi.h;
+    }
     sm.pix = 0;
     pdf_obj(w, offs, num);
     puts_(w, "<< /Type /XObject /Subtype /Image /Width ");
@@ -1507,9 +1777,85 @@ static int pdf_image_obj(struct Ctx *c, long *offs, long num, void *img)
 }
 
 /**
+ * @brief Collect the patterns of the pages to write (c->places): one for
+ *        each tiled picture and origin of its tiles.
+ * @param c The print run; the sizes of the tiles are known.
+ * @param tops Page tops.
+ * @param np Number of pages.
+ * @param height Page height in layout pixels.
+ * @param first First page to write.
+ * @param last Last page to write.
+ */
+static void collect_places(struct Ctx *c, const long *tops, long np, long height, long first, long last)
+{
+    struct HLayout *lay = c->lay;
+    struct Place q;
+    long p, i, t, size = 0;
+
+    for (p = first; p <= last && c->ntiles; p++) {
+        long bottom = p < np ? tops[p] : tops[p - 1] + height;
+        set_origin(c, tops[p - 1]);
+        for (i = -1; i < lay->nitems; i++) {
+            struct HItem *it = i < 0 ? 0 : &lay->items[i];
+            if (it && (it->type != IT_RECT || it->y >= bottom || it->y + it->h <= c->top)) continue;
+            t = find_tile(c, it ? it->img : c->opt->bgimg, i);
+            if (t < 0 || !c->tiles[t].w) continue;
+            tile_origin(c, t, it ? it->x : 0, it ? it->y : 0, &q);
+            if (find_place(c, &q) >= 0) continue;
+            if (c->nplaces == size) {
+                struct Place *n = hsys_alloc(c->out.pool, (size * 2 + 16) * sizeof(q));
+                long k;
+                if (!n) { c->out.oom = 1; return; }
+                for (k = 0; k < size; k++) n[k] = c->places[k];
+                if (c->places) hsys_free(c->out.pool, c->places, size * sizeof(q));
+                c->places = n;
+                size = size * 2 + 16;
+            }
+            c->places[c->nplaces++] = q;
+        }
+    }
+}
+
+/**
+ * @brief Write a pattern object.
+ * @param c The print run.
+ * @param[out] offs Offsets of the objects.
+ * @param num The object number.
+ * @param p The place.
+ */
+static void pdf_pattern_obj(struct Ctx *c, long *offs, long num, const struct Place *p)
+{
+    const struct Tile *t = &c->tiles[p->tile];
+    struct Out *w = &c->out;
+
+    /* what it draws into memory: the length comes first */
+    flush(w);
+    w->tomem = 1;
+    w->memlen = 0;
+    put_fix(w, t->w * 75); puts_(w, " 0 0 "); put_fix(w, t->h * 75);
+    puts_(w, " 0 0 cm /Im Do");
+    flush(w);
+    w->tomem = 0;
+    if (w->oom) return;
+    pdf_obj(w, offs, num);
+    puts_(w, "<< /Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 ");
+    put_xy(w, t->w * 75, t->h * 75);
+    puts_(w, "] /XStep "); put_fix(w, t->w * 75);
+    puts_(w, " /YStep "); put_fix(w, t->h * 75);
+    puts_(w, " /Matrix [1 0 0 1 "); put_xy(w, p->x, p->y);
+    puts_(w, "] /Resources << /XObject << /Im "); put_long(w, 17 + 4 * pdf_image(c, t->img));
+    puts_(w, " 0 R >> >> /Length "); put_long(w, w->memlen);
+    puts_(w, " >>\nstream\n");
+    flush(w);
+    w->o->write(w->o->user, w->mem, w->memlen);
+    w->pos += w->memlen;
+    puts_(w, "\nendstream\nendobj\n");
+}
+
+/**
  * @brief Write the document as PDF 1.3 (1.4 with soft masks): pictures
- *        first, then catalog, pages, info, fonts, page contents and the
- *        cross reference table.
+ *        first, then catalog, pages, info, fonts, patterns (numbered
+ *        after the pages), page contents and the cross reference table.
  * @param c The print run.
  * @param o The options.
  * @param tops Page tops.
@@ -1538,6 +1884,19 @@ static void write_pdf(struct Ctx *c, const struct HPrintOpts *o, long *tops, lon
         if (w->oom) return;
     }
     c->nimgs = k;
+
+    /* the patterns of tiled pictures, whose sizes are known now */
+    collect_places(c, tops, np, height, first, last);
+    if (w->oom) return;
+    if (c->nplaces) {
+        long *n = hsys_alloc(w->pool, (nobj + c->nplaces + 1) * sizeof(long));
+        if (!n) { w->oom = 1; return; }
+        for (i = 0; i <= nobj; i++) n[i] = offs[i];
+        for (; i <= nobj + c->nplaces; i++) n[i] = 0;
+        offs = n;
+        for (i = 0; i < c->nplaces; i++) pdf_pattern_obj(c, offs, nobj + 1 + i, &c->places[i]);
+        if (w->oom) return;
+    }
 
     pdf_obj(w, offs, 1);
     puts_(w, c->pdf14 ? "<< /Type /Catalog /Version /1.4 /Pages 2 0 R >>\nendobj\n"
@@ -1581,6 +1940,17 @@ static void write_pdf(struct Ctx *c, const struct HPrintOpts *o, long *tops, lon
         }
         puts_(w, " >>");
     }
+    if (c->nplaces) {
+        puts_(w, " /Pattern <<");
+        for (i = 0; i < c->nplaces; i++) {
+            puts_(w, " /P");
+            put_long(w, i + 1);
+            putc_(w, ' ');
+            put_long(w, nobj + 1 + i);
+            puts_(w, " 0 R");
+        }
+        puts_(w, " >>");
+    }
     puts_(w, " >>\nendobj\n");
     for (i = 0; i < 12; i++) {
         pdf_obj(w, offs, 5 + i);
@@ -1616,6 +1986,7 @@ static void write_pdf(struct Ctx *c, const struct HPrintOpts *o, long *tops, lon
         w->pos += w->memlen;
         puts_(w, "\nendstream\nendobj\n");
     }
+    nobj += c->nplaces;
     flush(w);
     xref = w->pos;
     puts_(w, "xref\n0 ");
@@ -1686,6 +2057,8 @@ long html_print(struct HDoc *doc, const struct HPrintOpts *o, long *pages)
     last = o->last > 0 && o->last < np ? o->last : np;
     if (first > last) { result = 0; goto out; }
 
+    collect_tiles(&c);
+    if (c.out.oom) goto out;
     if (o->format == HP_PDF) write_pdf(&c, o, tops, np, height, first, last);
     else write_ps(&c, o, tops, np, height, first, last);
     if (c.out.oom == 2) result = HP_ABORTED;

@@ -57,8 +57,9 @@
   copy to the clipboard as IFF FTXT.
 * Printing (V1.2): `HTMLM_Export` writes the document as **PostScript (level 2 or 1) or PDF**
   for a paper size – standard PostScript fonts, text stays text, pictures with original pixels
-  and transparency, page numbers – to a file, `PRT:` or a PostScript handler. Bitmap printing
-  (`HTMLM_PrintBegin`/`Render`/`End`) delivers the pages as pixels, e.g. for printer.device.
+  and transparency, optionally tiled backgrounds (V1.3), page numbers – to a file, `PRT:` or a
+  PostScript handler. Bitmap printing (`HTMLM_PrintBegin`/`Render`/`End`) delivers the pages as
+  pixels, e.g. for printer.device.
 
 Not supported: CSS, JavaScript, network access, frames, text flowing around
 tables (`align=left/right` only positions them), usable forms. `<script>`, `<style>` and

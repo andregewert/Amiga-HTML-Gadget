@@ -151,7 +151,8 @@ html.gadget/HTML_Visible
     (Helvetica or Times for text, Courier for <pre>, <tt> etc.), so text
     stays text and no fonts are embedded; the characters are ISO-8859-1.
     Pictures are included with their original pixels (PDF: with their
-    transparency), tiled background pictures are not printed. They are
+    transparency), tiled background pictures only with
+    HTMLEX_BackgroundImages. They are
     compressed: PDF with LZW and PNG predictors, PostScript level 2 with
     LZW in ASCII85; JPEG files are passed on as they are (PDF: all, level
     2: baseline JPEGs). PostScript level 1 has them uncompressed in hex,
@@ -185,6 +186,10 @@ html.gadget/HTML_Visible
         100 (10 pt); headings and <font size> scale with it.
     HTMLEX_Serif (BOOL) - text in Times instead of Helvetica.
     HTMLEX_Backgrounds (BOOL) - print background colours (default TRUE).
+    HTMLEX_BackgroundImages (BOOL) - print the tiled background pictures of
+        body, table, td and th (default FALSE). Not in PostScript level 1
+        and not for HTMLM_PrintBegin. Transparent parts show what is below
+        in PDF, in PostScript the background colour there. (V1.3)
     HTMLEX_Footer (STRPTR) - centred text in the bottom margin, %p is
         replaced with the page number, %n with the number of pages, e.g.
         "%p / %n". Default: none.

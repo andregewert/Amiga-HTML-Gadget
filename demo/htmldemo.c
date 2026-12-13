@@ -456,6 +456,7 @@ static void export_doc(BOOL pdf)
         { HTMLEX_Format, 0 },
         { HTMLEX_Footer, (ULONG)"Seite %p von %n" },
         { HTMLEX_Pages, 0 },
+        { HTMLEX_BackgroundImages, TRUE },
         { TAG_DONE, 0 }
     };
 

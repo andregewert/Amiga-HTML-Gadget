@@ -1970,7 +1970,8 @@ struct ExportArgs {
 static ULONG export_func(APTR arg)
 {
     struct ExportArgs *a = arg;
-    a->result = html_export(a->d->doc, a->o, a->tags, &a->d->env, export_image, export_image_free, a->d);
+    a->result = html_export(a->d->doc, a->o, a->tags, &a->d->env, a->d->bgimg,
+                            export_image, export_image_free, a->d);
     return 0;
 }
 

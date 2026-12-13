@@ -82,6 +82,8 @@ History
  - HTML_BaseDir can be set: the directory for the pictures of HTML_Text
  - html.gadget: pictures with an alpha channel (PNG) are blended with the
    background on RTG screens (transparent parts were black)
+ - export: HTMLEX_BackgroundImages writes the tiled background pictures of
+   page, tables and cells to PDF and PostScript level 2; off by default
  - HTMLDemo: new page on picture sources; links to devices are not followed
 1.2 (17.10.2026)
  - printing and export: the new method HTMLM_Export writes the document
@@ -177,6 +179,9 @@ Versionsgeschichte
  - HTML_BaseDir ist setzbar: das Verzeichnis für die Bilder von HTML_Text
  - html.gadget: Bilder mit Alphakanal (PNG) werden auf RTG-Screens mit dem
    Hintergrund gemischt (durchsichtige Teile waren schwarz)
+ - Export: HTMLEX_BackgroundImages schreibt die gekachelten
+   Hintergrundbilder von Seite, Tabellen und Zellen in PDF und PostScript
+   Level 2; ohne das Tag wie bisher nicht
  - HTMLDemo: neue Seite zu Bildquellen; Links auf Geräte werden nicht
    verfolgt
 1.2 (17.10.2026)

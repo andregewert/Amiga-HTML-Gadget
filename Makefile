@@ -146,7 +146,7 @@ afm:
 print-preview: test/hostprint
 	@mkdir -p build/print
 	@for t in $(CHECKS); do f=$${t%:*}; n=$$(basename $$f .html); \
-		./test/hostprint $$f build/print/$$n.pdf && pdftoppm -r 80 -png build/print/$$n.pdf build/print/$$n; \
+		./test/hostprint $$f build/print/$$n.pdf bgimg && pdftoppm -r 80 -png build/print/$$n.pdf build/print/$$n; \
 	done
 
 # host test of the bitmap printing (htmlttf_print.c): pages as build/print/ttf-<n>.ppm
@@ -164,7 +164,8 @@ preview: test/ttfpreview
 
 # page:width pairs; the full hosttest output must match test/<page>.expected
 CHECKS  := demo/example.html:400 demo/tabellen.html:400 demo/umfluss.html:400 demo/bildquellen.html:400 \
-           test/floats.html:300 test/rowspan.html:400 test/checkbox.html:400
+           test/floats.html:300 test/rowspan.html:400 test/checkbox.html:400 \
+           test/kacheln.html:400
 
 # the print engine must write PostScript and PDF that Ghostscript reads
 # without complaint (checked only if gs is installed)
@@ -176,7 +177,7 @@ check: test/hosttest test/hostprint test/pathtest
 		   diff -u test/$$n.expected build/test/$$n.out; then echo "ok   $$f"; \
 		else echo "FAIL $$f"; fail=1; fi; \
 		for x in ps pdf; do \
-			if ./test/hostprint $$f build/test/$$n.$$x > /dev/null && \
+			if ./test/hostprint $$f build/test/$$n.$$x bgimg > /dev/null && \
 			   { ! command -v gs > /dev/null || { gs -q -dNOPAUSE -dBATCH -sDEVICE=nullpage build/test/$$n.$$x > build/test/$$n.$$x.log 2>&1 && \
 			     ! grep -q . build/test/$$n.$$x.log; }; }; \
 			then echo "ok   $$f ($$x)"; else echo "FAIL $$f ($$x)"; cat build/test/$$n.$$x.log 2>/dev/null; fail=1; fi; \

@@ -4,7 +4,7 @@
  *        or PDF (format from the file name).
  *
  * @verbatim
-   hostprint <page.html> <out.ps|out.pdf> [serif] [letter] [nobg] [ps1] [grid] [code] [dpi=n]
+   hostprint <page.html> <out.ps|out.pdf> [serif] [letter] [nobg] [ps1] [grid] [code] [dpi=n] [bgimg]
    @endverbatim
  *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
@@ -36,21 +36,31 @@ void *hsys_alloc(void *pool, long size)
 }
 void hsys_free(void *pool, void *mem, long size) { (void)pool; (void)mem; (void)size; }
 
+static struct HNode bodybg;      /**< stands for the background picture of body */
+
 /**
  * @brief Give every img a test picture: a checkered ball, transparent
  *        around it (as the Boing ball), in the size of width/height or
- *        96x64.
+ *        96x64; background attributes get one of 24x16, with "opaque" in the
+ *        name without transparency.
  * @param doc The document.
  */
 static void fake_images(struct HDoc *doc)
 {
     struct HNode *n = doc->root;
+    bodybg.iw = 24;
+    bodybg.ih = 16;
     while (n) {
         if (n->tag == T_IMG && html_attr(n, "src") && !html_attr(n, "noload")) {
             const char *w = html_attr(n, "width"), *h = html_attr(n, "height");
             n->img = n;
             n->iw = w ? atol(w) : 96;
             n->ih = h ? atol(h) : 64;
+        }
+        if ((n->tag == T_TABLE || n->tag == T_TD || n->tag == T_TH) && html_attr(n, "background")) {
+            n->img = n;
+            n->iw = 24;
+            n->ih = 16;
         }
         if (n->first) n = n->first;
         else { while (n && !n->next) n = n->parent; if (n) n = n->next; }
@@ -72,7 +82,7 @@ static int image(void *user, void *img, struct HPrintImage *pi)
     long x, y, w = n->iw, h = n->ih;
     (void)user;
     if (w <= 0 || h <= 0 || !(p = malloc(w * h * sizeof(*p)))) return 0;
-    if (html_attr(n, "noise")) {        /* noise="1": random pixels, alpha in steps */
+    if (n != &bodybg && html_attr(n, "noise")) {        /* noise="1": random pixels, alpha in steps */
         unsigned long r = 12345;
         for (y = 0; y < h * w; y++) {
             r = r * 1103515245UL + 12345;
@@ -86,11 +96,13 @@ static int image(void *user, void *img, struct HPrintImage *pi)
             int check = ((x * 8 / w) + (y * 6 / h)) & 1;
             p[y * w + x] = in ? (check ? 0xFFE00000UL : 0xFFFFFFFFUL) : 0x00000000UL;
         }
+    if (n != &bodybg && html_attr(n, "background") && strstr(html_attr(n, "background"), "opaque"))
+        for (y = 0; y < w * h; y++) if (!(p[y] >> 24)) p[y] = 0xFF80C0FFUL;
     pi->w = w;
     pi->h = h;
     pi->argb = p;
     pi->priv = p;
-    if (html_attr(n, "jpeg")) {         /* jpeg="file": its bytes, passed on as they are */
+    if (n != &bodybg && html_attr(n, "jpeg")) {         /* jpeg="file": its bytes, passed on as they are */
         FILE *f = fopen(html_attr(n, "jpeg"), "rb");
         long len;
         unsigned char *d;
@@ -160,7 +172,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "ps1")) o.ps_level = 1;
         else if (!strcmp(argv[i], "grid")) o.table_grid = 1;
         else if (!strcmp(argv[i], "code")) o.code_style = 1;
-        else if (!strncmp(argv[i], "dpi=", 4)) o.image_dpi = atol(argv[i] + 4);
+        else if (!strcmp(argv[i], "bgimg")) {
+            o.bg_images = 1;
+            o.bgimg = doc->background ? &bodybg : 0;
+        } else if (!strncmp(argv[i], "dpi=", 4)) o.image_dpi = atol(argv[i] + 4);
     }
     o.write = out;
     o.image = image;

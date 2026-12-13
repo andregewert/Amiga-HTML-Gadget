@@ -28,6 +28,8 @@ typedef void (*html_free_fn)(void *user, struct HPrintImage *pi);
  * @param tags The HTMLEX_... tags.
  * @param genv The gadget's HEnv (fit_images, table_grid, code_style are
  *        taken over).
+ * @param bgimg The tiled background picture of the page, for @p img; NULL:
+ *        none.
  * @param img Gives the pixels of a picture.
  * @param imgfree Frees them.
  * @param imguser Passed to @p img and @p imgfree.
@@ -35,7 +37,7 @@ typedef void (*html_free_fn)(void *user, struct HPrintImage *pi);
  *         on an error (IoErr() set), -2 if the progress hook stopped it.
  */
 LONG html_export(struct HDoc *doc, Object *gadget, struct TagItem *tags, const struct HEnv *genv,
-                 html_img_fn img, html_free_fn imgfree, void *imguser);
+                 void *bgimg, html_img_fn img, html_free_fn imgfree, void *imguser);
 
 /**
  * @brief Load a picture again with its original pixels (for html.gadget,

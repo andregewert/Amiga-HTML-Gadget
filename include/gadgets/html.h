@@ -553,7 +553,7 @@ struct HTMLImageMsg {
  * for text, Courier for pre, tt etc.), so text stays text and no fonts are
  * embedded; the characters are ISO-8859-1. Pictures are included with
  * their original pixels (PDF: with their transparency), tiled background
- * pictures are not printed. They are compressed: PDF with LZW and PNG
+ * pictures only with #HTMLEX_BackgroundImages. They are compressed: PDF with LZW and PNG
  * predictors, PostScript level 2 with LZW in ASCII85; JPEG files are
  * passed on as they are (PDF: all, level 2: baseline JPEGs). PostScript
  * level 1 has them uncompressed in hex, several times as big. Pages are
@@ -618,6 +618,12 @@ struct hmExport {
  *  (also JPEG files) are scaled down to it, which makes the file smaller.
  *  0 = as they are (default). */
 #define HTMLEX_ImageDPI     (HTMLEX_Dummy + 22)
+/** BOOL: print the tiled background pictures of body, table, td and th,
+ *  default FALSE (V1.3). For #HTMLM_Export only, not in PostScript level 1.
+ *  Independent of #HTMLEX_Backgrounds. Transparent parts show what is below
+ *  in PDF, in PostScript the background colour there. The margins of the
+ *  page stay white. */
+#define HTMLEX_BackgroundImages (HTMLEX_Dummy + 23)
 
 #define HTMLEXF_PS          0   /**< #HTMLEX_Format: PostScript */
 #define HTMLEXF_PDF         1   /**< #HTMLEX_Format: PDF */

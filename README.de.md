@@ -58,7 +58,7 @@ Readme-Dateien, „Über“-Seiten oder kleine Offline-Browser.
   Kopieren in die Zwischenablage als IFF FTXT.
 * Drucken (V1.2): `HTMLM_Export` schreibt das Dokument als **PostScript (Level 2 oder 1) oder
   PDF** für ein Papierformat – PostScript-Standardschriften, Text bleibt Text, Bilder mit
-  Originalpixeln und Transparenz, Seitenzahlen – in eine Datei, nach `PRT:` oder an einen
+  Originalpixeln und Transparenz, auf Wunsch Hintergrundbilder (V1.3), Seitenzahlen – in eine Datei, nach `PRT:` oder an einen
   PostScript-Handler. Der Bitmap-Druck (`HTMLM_PrintBegin`/`Render`/`End`) liefert die Seiten
   als Pixel, z. B. für das printer.device.
 

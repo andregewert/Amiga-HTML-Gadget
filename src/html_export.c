@@ -120,7 +120,7 @@ static void image_free_cb(void *user, struct HPrintImage *pi)
 }
 
 LONG html_export(struct HDoc *doc, Object *gadget, struct TagItem *tags, const struct HEnv *genv,
-                 html_img_fn img, html_free_fn imgfree, void *imguser)
+                 void *bgimg, html_img_fn img, html_free_fn imgfree, void *imguser)
 {
     struct HPrintOpts o;
     struct ExpCtx *x;
@@ -156,6 +156,8 @@ LONG html_export(struct HDoc *doc, Object *gadget, struct TagItem *tags, const s
     o.font_size = GetTagData(HTMLEX_FontSize, 100, tags);
     o.serif = GetTagData(HTMLEX_Serif, FALSE, tags) != 0;
     o.backgrounds = GetTagData(HTMLEX_Backgrounds, TRUE, tags) != 0;
+    o.bg_images = GetTagData(HTMLEX_BackgroundImages, FALSE, tags) != 0;
+    o.bgimg = bgimg;
     o.fit_images = genv->fit_images;
     o.table_grid = genv->table_grid;
     o.code_style = genv->code_style;

@@ -55,6 +55,8 @@ struct HPrintOpts {
     long        font_size;          /**< normal text size in 1/10 points (100 = 10 pt) */
     int         serif;              /**< proportional text in Times, else Helvetica */
     int         backgrounds;        /**< print background colours */
+    int         bg_images;          /**< print tiled background pictures (not in PostScript level 1) */
+    void       *bgimg;              /**< the one of the page (as HNode.img), NULL: none */
     int         fit_images;         /**< pictures not wider than the text (HEnv.fit_images) */
     int         table_grid;         /**< HEnv.table_grid */
     int         code_style;         /**< HEnv.code_style */
