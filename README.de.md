@@ -89,8 +89,10 @@ Copy Classes/Gadgets/68020/htmlttf.gadget SYS:Classes/Gadgets/    ; 68020-68060
 endet auf `68020+`); html.gadget gibt es nur für 68000.
 
 Die Demo läuft direkt aus dem Archiv: `Demo/HTMLDemo`, oder `HTMLDemo TTF` für
-htmlttf.gadget (Optionen `FONTSET Vera|DejaVu|Noto`, `SIZE n`). Von der Workbench gestartet
-liest sie dieselben Optionen aus den Tooltypes (`TTF`, `FONTSET=…`, `SIZE=…`, `FILE=…`; im
+htmlttf.gadget (Optionen `FONTSET Vera|DejaVu|Noto`, `SIZE n`). `IMAGES DEFAULT|OFF|HOOK`
+zeigt, woher Bilder kommen: ohne Hook, gar keine oder über den Beispiel-`HTML_ImageHook` (Seite
+`bildquellen.html`). Von der Workbench gestartet liest sie dieselben Optionen aus den Tooltypes
+(`TTF`, `FONTSET=…`, `SIZE=…`, `IMAGES=…`, `FILE=…`; im
 Icon als abgeschaltete Beispiele in Klammern) und öffnet Projekte, deren Default-Tool HTMLDemo
 ist. Ohne Installation findet sie die Klassen in ihrer eigenen Schublade.
 

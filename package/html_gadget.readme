@@ -84,7 +84,9 @@ History
    background on RTG screens (transparent parts were black)
  - export: HTMLEX_BackgroundImages writes the tiled background pictures of
    page, tables and cells to PDF and PostScript level 2; off by default
- - HTMLDemo: new page on picture sources; links to devices are not followed
+ - HTMLDemo: new page on picture sources; links to devices are not followed;
+   option IMAGES DEFAULT|OFF|HOOK: without HTML_ImageHook, no pictures, or
+   with the example hook
 1.2 (17.10.2026)
  - printing and export: the new method HTMLM_Export writes the document
    as PostScript or PDF (paper size, margins, font size, Helvetica or
@@ -183,7 +185,8 @@ Versionsgeschichte
    Hintergrundbilder von Seite, Tabellen und Zellen in PDF und PostScript
    Level 2; ohne das Tag wie bisher nicht
  - HTMLDemo: neue Seite zu Bildquellen; Links auf Geräte werden nicht
-   verfolgt
+   verfolgt; Option IMAGES DEFAULT|OFF|HOOK: ohne HTML_ImageHook, keine
+   Bilder oder mit dem Beispiel-Hook
 1.2 (17.10.2026)
  - Drucken und Export: die neue Methode HTMLM_Export schreibt das
    Dokument als PostScript oder PDF (Papierformat, Ränder,

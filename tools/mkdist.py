@@ -73,7 +73,7 @@ def main():
              ('LICENSE', 'license', WBPROJECT, dict(default_tool=mv)),
              ('Docs/LiesMich.txt', 'readme', WBPROJECT, dict(default_tool=mv)),
              ('Demo/HTMLDemo', 'demo', WBTOOL,
-              dict(stack=16384, tooltypes=('(TTF)', '(FONTSET=Vera)', '(SIZE=12)',
+              dict(stack=16384, tooltypes=('(TTF)', '(FONTSET=Vera)', '(SIZE=12)', '(IMAGES=HOOK)',
                                            '(FILE=PROGDIR:example.html)')))]
     for d in ('Classes', 'Demo', 'Developer', 'Docs', 'Source', 'Licenses', 'Icons',
               'Developer/Autodocs'):

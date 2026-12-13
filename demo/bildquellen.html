@@ -6,25 +6,34 @@
 <p>Von sich aus l&auml;dt das Gadget nur Dateien mit einem <b>relativen
 Pfad</b>. Alles andere entscheidet das Programm &uuml;ber den Hook
 <tt>HTML_ImageHook</tt>.</p>
+<p>Zum Vergleichen startet man HTMLDemo mit einer dieser Optionen in der
+Shell (als Tooltype mit Gleichheitszeichen, z.&nbsp;B.
+<tt>IMAGES=HOOK</tt>):</p>
+<ul>
+<li><tt>IMAGES DEFAULT</tt>: ohne Hook, wie ohne die Option
+<li><tt>IMAGES OFF</tt>: l&auml;dt gar keine Bilder
+<li><tt>IMAGES HOOK</tt>: mit dem Hook aus <tt>htmldemo.c</tt>
+</ul>
 
 <h2>Relative Pfade</h2>
 <table border="1" cellpadding="6">
 <tr><th>boing.gif<th>./farben.iff
 <tr align="center">
-<td><img src="boing.gif" alt="FEHLT"></td>
-<td><img src="./farben.iff" alt="FEHLT"></td>
+<td><img src="boing.gif" alt="boing.gif"></td>
+<td><img src="./farben.iff" alt="farben.iff"></td>
 </table>
 
 <h2>Bilder aus dem Speicher</h2>
-<p>E-Mails verweisen mit <tt>cid:</tt> auf mitgeschickte Bilder. HTMLDemo
-liest daf&uuml;r eine Datei aus seinem Verzeichnis und &uuml;bergibt sie dem
-Gadget im Speicher:</p>
+<p>E-Mails verweisen mit <tt>cid:</tt> auf mitgeschickte Bilder. Mit
+<tt>IMAGES HOOK</tt> liest HTMLDemo daf&uuml;r eine Datei aus seinem
+Verzeichnis und &uuml;bergibt sie dem Gadget im Speicher. Sonst bleiben diese
+Bilder leer:</p>
 <table border="1" cellpadding="6">
 <tr><th>GIF<th>GIF, 24 Pixel<th>IFF ILBM<th>Hintergrund
 <tr align="center">
-<td><img src="cid:boing.gif" alt="FEHLT"></td>
-<td><img src="cid:boing.gif" width="24" height="24" alt="FEHLT"></td>
-<td><img src="cid:farben.iff" alt="FEHLT"></td>
+<td><img src="cid:boing.gif" alt="nur mit Hook"></td>
+<td><img src="cid:boing.gif" width="24" height="24" alt="nur mit Hook"></td>
+<td><img src="cid:farben.iff" alt="nur mit Hook"></td>
 <td background="cid:kachel.gif" width="80">&nbsp;</td>
 </table>
 

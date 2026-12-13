@@ -4,16 +4,20 @@
  *
  * @verbatim
    HTMLDemo [FILE] <name.html> [TTF] [FONTSET Vera|DejaVu|Noto] [SIZE n]
+           [IMAGES DEFAULT|OFF|HOOK]
    @endverbatim
  *
  * From the Workbench the same options are read from the icon's tool
- * types (TTF, FONTSET=..., SIZE=..., FILE=...); a project icon that has
+ * types (TTF, FONTSET=..., SIZE=..., IMAGES=..., FILE=...); a project icon that has
  * HTMLDemo as default tool (or a file shift-clicked with it) is opened.
  * TTF uses htmlttf.gadget (FreeType renderer) instead of html.gadget.
  * Shows how to create the class, connect scrollers via ICA_TARGET,
  * follow links (WMHI_GADGETUP) and scroll with keys and mouse wheel.
- * HTML_ImageHook gives the gadget pictures from memory: "cid:boing.gif"
- * stands for a part of an e-mail, here read from PROGDIR:boing.gif.
+ * IMAGES shows where pictures come from: DEFAULT (also without the option)
+ * has no hook, the gadget loads relative files only; OFF loads none
+ * (HTML_LoadImages FALSE); HOOK sets HTML_ImageHook, which gives the gadget
+ * pictures from memory: "cid:boing.gif" stands for a part of an e-mail,
+ * here read from PROGDIR:boing.gif (image_hook()).
  *
  * Copyright (c) 2026 André Gewert <agewert@ubergeek.de>
  * Released under the MIT License, see LICENSE.
@@ -52,6 +56,7 @@
 #include <clib/alib_protos.h>
 
 #include <string.h>
+#include <strings.h>
 
 static const char version[] = "$VER: HTMLDemo 1.2 (17.10.2026)";  /**< version string */
 
@@ -123,12 +128,20 @@ static STRPTR history[MAXHIST];         /**< files shown, the current one last *
 static int nhist;                       /**< number of entries in history */
 static char homefile[512];              /**< the first file shown */
 
+/** Values of the option IMAGES. */
+enum {
+    IMAGES_DEFAULT,                     /**< no hook: relative files only */
+    IMAGES_OFF,                         /**< no pictures (HTML_LoadImages FALSE) */
+    IMAGES_HOOK                         /**< image_hook() decides */
+};
+
 /** Options from the command line or the icon's tool types. */
 static struct {
     char file[512];                     /**< FILE */
     BOOL ttf;                           /**< TTF: use htmlttf.gadget */
     char fontset[32];                   /**< FONTSET */
     LONG size;                          /**< SIZE */
+    int images;                         /**< IMAGES_... */
 } opt;
 
 /**
@@ -150,6 +163,25 @@ static void message(CONST_STRPTR text, CONST_STRPTR arg)
         Printf((STRPTR)text, (ULONG)arg);
         Printf((STRPTR)"\n");
     }
+}
+
+/**
+ * @brief Read the value of IMAGES into opt.images; says so if it is unknown.
+ * @param value DEFAULT, OFF or HOOK in any case.
+ * @return FALSE if it is none of them.
+ */
+static BOOL images_option(CONST_STRPTR value)
+{
+    static const char *const names[] = { "DEFAULT", "OFF", "HOOK" };    /* as IMAGES_... */
+    int i;
+
+    for (i = 0; i < 3; i++)
+        if (!strcasecmp((const char *)value, names[i])) {
+            opt.images = i;
+            return TRUE;
+        }
+    message((CONST_STRPTR)"IMAGES %s gibt es nicht, nur DEFAULT, OFF oder HOOK.", value);
+    return FALSE;
 }
 
 /**
@@ -177,6 +209,7 @@ static void wb_options(struct WBStartup *wbs)
             if ((v = FindToolType(tt, (STRPTR)"FONTSET")))
                 strncpy(opt.fontset, (char *)v, sizeof(opt.fontset) - 1);
             if ((v = FindToolType(tt, (STRPTR)"SIZE"))) StrToLong(v, &opt.size);
+            if ((v = FindToolType(tt, (STRPTR)"IMAGES"))) images_option(v);
             if (i == 0 && (v = FindToolType(tt, (STRPTR)"FILE")))
                 strncpy(opt.file, (char *)v, sizeof(opt.file) - 1);
             FreeDiskObject(dob);
@@ -189,7 +222,7 @@ static void wb_options(struct WBStartup *wbs)
         NameFromLock(wa[1].wa_Lock, (STRPTR)opt.file, sizeof(opt.file)))
         AddPart((STRPTR)opt.file, wa[1].wa_Name, sizeof(opt.file));
 }
-static char titlesuffix[40];            /**< appended to the window title (" [TTF: Vera]") */
+static char titlesuffix[80];            /**< appended to the window title (" [TTF: Vera] [IMAGES HOOK]") */
 
 /** Shown when no file is found. */
 static const char fallback_doc[] =
@@ -248,7 +281,7 @@ static ULONG image_hook(struct Hook *h __asm("a0"), Object *obj __asm("a2"), str
     return rc;
 }
 
-/** The hook of HTML_ImageHook. */
+/** The hook of HTML_ImageHook (IMAGES HOOK). */
 static struct Hook imagehook = { { NULL, NULL }, (ULONG (*)())image_hook, NULL, NULL };
 
 /** @brief Set the status line. @param text The text. */
@@ -274,8 +307,8 @@ static void update_title(void)
     STRPTR title = NULL;
     GetAttr(HTML_Title, html, (ULONG *)&title);
     static char wtitle[200];
-    strncpy(wtitle, title && *title ? (char *)title : "HTMLDemo", sizeof(wtitle) - 41);
-    wtitle[sizeof(wtitle) - 41] = 0;
+    strncpy(wtitle, title && *title ? (char *)title : "HTMLDemo", sizeof(wtitle) - sizeof(titlesuffix));
+    wtitle[sizeof(wtitle) - sizeof(titlesuffix)] = 0;
     strcat(wtitle, titlesuffix);
     SetAttrs(winobj, WA_Title, (ULONG)wtitle, TAG_DONE);
     SetGadgetAttrs((struct Gadget *)backbut, win, NULL, GA_Disabled, nhist < 2, TAG_DONE);
@@ -674,7 +707,7 @@ static void page(int dir)
 int main(void)
 {
     struct RDArgs *rda = NULL;          /* stays NULL from the Workbench */
-    LONG args[4] = { 0, 0, 0, 0 };     /* FILE, TTF, FONTSET, SIZE */
+    LONG args[5] = { 0, 0, 0, 0, 0 };  /* FILE, TTF, FONTSET, SIZE, IMAGES */
     BOOL ttf;
     ULONG sigmask, result;
     UWORD code;
@@ -685,7 +718,7 @@ int main(void)
     if (_WBenchMsg) {
         wb_options(_WBenchMsg);
     } else {
-        if (!(rda = ReadArgs((STRPTR)"FILE,TTF/S,FONTSET/K,SIZE/K/N", args, NULL))) {
+        if (!(rda = ReadArgs((STRPTR)"FILE,TTF/S,FONTSET/K,SIZE/K/N,IMAGES/K", args, NULL))) {
             PrintFault(IoErr(), (STRPTR)"HTMLDemo");
             return RETURN_FAIL;
         }
@@ -693,6 +726,10 @@ int main(void)
         opt.ttf = args[1] != 0;
         if (args[2]) strncpy(opt.fontset, (char *)args[2], sizeof(opt.fontset) - 1);
         if (args[3]) opt.size = *(LONG *)args[3];
+        if (args[4] && !images_option((CONST_STRPTR)args[4])) {
+            FreeArgs(rda);
+            return RETURN_FAIL;
+        }
     }
     ttf = opt.ttf;
 
@@ -729,7 +766,8 @@ int main(void)
     html = NewObject(htmlclass, NULL,
         GA_ID,           GID_HTML,
         GA_RelVerify,    TRUE,
-        HTML_ImageHook,  (ULONG)&imagehook,
+        HTML_LoadImages, opt.images != IMAGES_OFF,
+        opt.images == IMAGES_HOOK ? HTML_ImageHook : TAG_IGNORE, (ULONG)&imagehook,
         HTML_Text,       (ULONG)fallback_doc,
         opt.fontset[0] ? HTMLTTF_FontSet : TAG_IGNORE, (ULONG)opt.fontset,
         opt.size > 0 ? HTMLTTF_Size : TAG_IGNORE,       opt.size,
@@ -741,6 +779,8 @@ int main(void)
         strcat(titlesuffix, set ? (char *)set : "kein Font!");
         strcat(titlesuffix, "]");
     }
+    if (opt.images == IMAGES_OFF) strcat(titlesuffix, " [IMAGES OFF]");
+    if (opt.images == IMAGES_HOOK) strcat(titlesuffix, " [IMAGES HOOK]");
     vscroll = NewObject(SCROLLER_GetClass(), NULL,
         GA_ID,                GID_VSCROLL,
         GA_RelVerify,         TRUE,
