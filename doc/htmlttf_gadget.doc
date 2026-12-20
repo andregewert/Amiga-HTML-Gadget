@@ -81,11 +81,11 @@ htmlttf.gadget/HTML_Visible
     HTML_Left, HTML_TotalWidth, HTML_VisibleWidth, HTML_LinkURL, HTML_Anchor,
     HTML_SystemColors, HTML_Margin, HTML_LineHeight, HTML_AutoAnchors,
     HTML_FitImages, HTML_TableGrid, HTML_CodeStyle, HTML_Frame, HTML_NumLinks,
-    HTML_BaseDir, HTML_Charset (V1.3),
-    HTML_ForceCharset (V1.3), HTML_LoadImages, HTML_ImageHook (V1.3),
-    HTML_ImagesTotal, HTML_ImagesLoaded, HTML_ImageError, HTML_Copy,
-    HTML_SelectAll, HTML_ClearSelection, HTML_HasSelection,
-    HTML_SelectedText, HTMLTTF_FontDir, HTMLTTF_FontSet, HTMLTTF_Size, HTMLTTF_FontSetName
+    HTML_BaseDir, HTML_Charset (V1.3), HTML_ForceCharset (V1.3),
+    HTML_LoadImages, HTML_ImageHook (V1.3), HTML_ImagesTotal,
+    HTML_ImagesLoaded, HTML_ImageError, HTML_Copy, HTML_SelectAll,
+    HTML_ClearSelection, HTML_HasSelection, HTML_SelectedText,
+    HTMLTTF_FontDir, HTMLTTF_FontSet, HTMLTTF_Size, HTMLTTF_FontSetName
 
    SUPPORTED HTML
     <html> <head> <title> <body bgcolor text link vlink alink background>
@@ -421,13 +421,13 @@ htmlttf.gadget/HTML_Visible
 
    FUNCTION
     The character set the document names in its head, as written, e.g.
-    "UTF-8", from <meta charset> or <meta http-equiv="Content-Type">; NULL
-    if it names none. It is only what the document says. Without
-    HTML_ForceCharset the gadget looks at the text itself: valid UTF-8 with characters outside ASCII is UTF-8
-    whatever the tag says; if the tag says UTF-8, single broken bytes do
-    not matter; everything else is ISO-8859-1 with the Windows-1252
-    characters 128 to 159, or ISO-8859-15 if the tag says so. Other
-    character sets are not converted.
+    "UTF-8", from <meta charset> or <meta http-equiv="Content-Type">; NULL if
+    it names none. It is only what the document says. Without
+    HTML_ForceCharset the gadget looks at the text itself: valid UTF-8 with
+    characters outside ASCII is UTF-8 whatever the tag says; if the tag says
+    UTF-8, single broken bytes do not matter; everything else is ISO-8859-1
+    with the Windows-1252 characters 128 to 159, or ISO-8859-15 if the tag
+    says so. Other character sets are not converted.
 
    SEE ALSO
     HTML_ForceCharset, HTML_Text
@@ -676,7 +676,8 @@ htmlttf.gadget/HTML_ImagesLoaded              htmlttf.gadget/HTML_ImagesLoaded
     have to come from HTML_ImageHook. FALSE: no pictures at all, the hook
     is not called.
 
-    Default TRUE. Takes effect for the next document. Pictures are read as ARGB and do not depend on the screen.
+    Default TRUE. Takes effect for the next document. Pictures are read as
+    ARGB and do not depend on the screen.
 htmlttf.gadget/HTML_Margin                          htmlttf.gadget/HTML_Margin
 
    NAME

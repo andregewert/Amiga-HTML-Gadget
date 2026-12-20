@@ -60,7 +60,7 @@
 #include <string.h>
 #include <strings.h>
 
-static const char version[] = "$VER: HTMLDemo 1.3 (13.12.2026)";  /**< version string */
+static const char version[] = "$VER: HTMLDemo 1.3 (20.12.2026)";  /**< version string */
 
 /** libnix swaps to a stack of this size at the start (linked with
  *  -Wl,-u,___stkinit): started from the Workbench without its own icon,

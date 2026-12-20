@@ -80,18 +80,18 @@ html.gadget/HTML_Visible
     HTML_SelectedText
 
    SUPPORTED HTML
-    <html> <head> <title> <body bgcolor text link vlink alink background>
-    <p> <br> <div> <center> <h1>..<h6> <hr> <pre> <xmp> <listing>
-    <blockquote> <address> <b> <strong> <i> <em> <u> <s> <strike> <tt>
-    <code> <kbd> <samp> <var> <cite> <dfn> <big> <small> <sub> <sup> <q>
-    <nobr> <font size color face> <a href name> <ul> <ol> <li> <dl> <dt>
-    <dd> <table> <caption> <tr> <td> <th> (colspan, rowspan, width, align, valign,
-    bgcolor, border, cellpadding, cellspacing, nowrap, background) <img>
-    (align=left/right floats with text flowing around it, hspace, vspace,
-    <br clear>) <input> (as boxes; checkboxes and radio buttons with their
-    state, read only). Entities of HTML 4 Latin-1 plus numeric
-    entities; UTF-8 input is detected and converted to Latin-1. Not
-    supported: CSS, JavaScript, frames, floating tables.
+    <html> <head> <title> <body bgcolor text link vlink alink background> <p>
+    <br> <div> <center> <h1>..<h6> <hr> <pre> <xmp> <listing> <blockquote>
+    <address> <b> <strong> <i> <em> <u> <s> <strike> <tt> <code> <kbd> <samp>
+    <var> <cite> <dfn> <big> <small> <sub> <sup> <q> <nobr> <font size color
+    face> <a href name> <ul> <ol> <li> <dl> <dt> <dd> <table> <caption> <tr>
+    <td> <th> (colspan, rowspan, width, align, valign, bgcolor, border,
+    cellpadding, cellspacing, nowrap, background) <img> (align=left/right
+    floats with text flowing around it, hspace, vspace, <br clear>) <input>
+    (as boxes; checkboxes and radio buttons with their state, read only).
+    Entities of HTML 4 Latin-1 plus numeric entities; UTF-8 input is detected
+    and converted to Latin-1. Not supported: CSS, JavaScript, frames, floating
+    tables.
 
    STACK
     The gadget swaps to its own stack of 64 KB for the work that needs much
@@ -418,13 +418,13 @@ html.gadget/HTML_Visible
 
    FUNCTION
     The character set the document names in its head, as written, e.g.
-    "UTF-8", from <meta charset> or <meta http-equiv="Content-Type">; NULL
-    if it names none. It is only what the document says. Without
-    HTML_ForceCharset the gadget looks at the text itself: valid UTF-8 with characters outside ASCII is UTF-8
-    whatever the tag says; if the tag says UTF-8, single broken bytes do
-    not matter; everything else is ISO-8859-1 with the Windows-1252
-    characters 128 to 159, or ISO-8859-15 if the tag says so. Other
-    character sets are not converted.
+    "UTF-8", from <meta charset> or <meta http-equiv="Content-Type">; NULL if
+    it names none. It is only what the document says. Without
+    HTML_ForceCharset the gadget looks at the text itself: valid UTF-8 with
+    characters outside ASCII is UTF-8 whatever the tag says; if the tag says
+    UTF-8, single broken bytes do not matter; everything else is ISO-8859-1
+    with the Windows-1252 characters 128 to 159, or ISO-8859-15 if the tag
+    says so. Other character sets are not converted.
 
    SEE ALSO
     HTML_ForceCharset, HTML_Text
@@ -712,8 +712,9 @@ html.gadget/HTML_ImagesLoaded                    html.gadget/HTML_ImagesLoaded
     have to come from HTML_ImageHook. FALSE: no pictures at all, the hook
     is not called.
 
-    Default TRUE. Takes effect for the next document. Pictures are remapped for the gadget's screen; if the document is set
-    before the window is open, the default public screen is assumed.
+    Default TRUE. Takes effect for the next document. Pictures are remapped
+    for the gadget's screen; if the document is set before the window is open,
+    the default public screen is assumed.
 html.gadget/HTML_Margin                                html.gadget/HTML_Margin
 
    NAME
